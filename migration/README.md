@@ -73,7 +73,7 @@ Copy-Item .\migration\targets.example.csv .\migration\targets.csv
 
 ## 2. 結果を確認しながら実行する
 
-各コマンドを一つずつ実行します。エラーやNGがあれば、次へ進みません。
+各コマンドを一つずつ実行します。エラーやNGがあれば、次へ進みません。各スクリプトは、共通ファイル`common.ps1`を読み込めなければ、その場で停止します。
 
 ```powershell
 az login

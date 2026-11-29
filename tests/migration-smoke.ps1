@@ -5,13 +5,14 @@ param(
     [switch]$PassThru
 )
 $ErrorActionPreference = 'Stop'
-$sourceFiles = @('common.ps1', 'precheck.ps1', 'step1_copy.ps1', 'step2_verify.ps1', 'step3_delete.ps1', 'rollback.ps1')
+$sourceFiles = @('common.ps1', 'precheck.ps1', 'step1_copy.ps1', 'step2_verify.ps1', 'step3_delete.ps1', 'step4_final_check.ps1', 'rollback.ps1')
 $sourceHashes = @{}
 foreach ($name in $sourceFiles) {
     $sourceHashes[$name] = (Get-FileHash (Join-Path $Repository $name) -Algorithm SHA256).Hash
 }
 $checks = 0
 $cases = [Collections.Generic.List[object]]::new()
+$startupCases = [Collections.Generic.List[object]]::new()
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('migration-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $scratch
 if (-not ('ProceduralReplay.SharedFixture' -as [type])) {
@@ -610,6 +611,51 @@ function Invoke-ReplayCase {
     })
 }
 try {
+    # --------------------------------------------------
+    # common.ps1の配布漏れを別プロセスで再現し、エラー後に成功扱いで進まないことを確かめる。
+    # 起動元は既定のContinueにする。通信コマンドは記録して拒否し、実Azureへ接続させない。
+    # --------------------------------------------------
+    $startupDriver = Join-Path $scratch 'startup-driver.ps1'
+    @'
+param([string]$ScriptPath, [string]$NetworkMarker)
+$ErrorActionPreference = 'Continue'
+function az { Add-Content $NetworkMarker 'az'; throw 'TEST_EXTERNAL_FORBIDDEN' }
+function Invoke-RestMethod { Add-Content $NetworkMarker 'Invoke-RestMethod'; throw 'TEST_EXTERNAL_FORBIDDEN' }
+function Invoke-WebRequest { Add-Content $NetworkMarker 'Invoke-WebRequest'; throw 'TEST_EXTERNAL_FORBIDDEN' }
+& $ScriptPath
+Write-Output 'TEST_SCRIPT_CONTINUED'
+'@ | Set-Content $startupDriver -Encoding UTF8
+    foreach ($entrypoint in @('precheck.ps1', 'step1_copy.ps1', 'step2_verify.ps1', 'step3_delete.ps1', 'step4_final_check.ps1')) {
+        Invoke-ReplayCase "共通ファイル欠落: $entrypoint" {
+            $caseRoot = Join-Path $scratch ([guid]::NewGuid().ToString('N'))
+            $null = New-Item $caseRoot -ItemType Directory
+            foreach ($name in $sourceFiles | Where-Object { $_ -ne 'common.ps1' }) {
+                Copy-Item (Join-Path $Repository $name) (Join-Path $caseRoot $name)
+            }
+            $networkMarker = Join-Path $caseRoot 'network-calls.txt'
+            $start = [Diagnostics.ProcessStartInfo]::new()
+            $start.FileName = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+            $start.UseShellExecute = $false
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $start.StandardOutputEncoding = [Text.Encoding]::UTF8
+            $start.StandardErrorEncoding = [Text.Encoding]::UTF8
+            foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $startupDriver, '-ScriptPath', (Join-Path $caseRoot $entrypoint), '-NetworkMarker', $networkMarker)) {
+                $start.ArgumentList.Add($argument)
+            }
+            $process = [Diagnostics.Process]::Start($start)
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            $process.WaitForExit()
+            Assert-Replay ($process.ExitCode -eq 1) '共通ファイルの欠落を失敗として終了する'
+            Assert-Replay ($stderr.Result.Contains('common.ps1')) '失敗理由は共通ファイルの読込み失敗'
+            Assert-Replay ([string]::IsNullOrWhiteSpace($stdout.Result)) '成功表示せず、呼出し後の処理も実行しない'
+            Assert-Replay (-not (Test-Path $networkMarker)) '実通信コマンドを呼ばない'
+            Assert-Replay (@(Get-ChildItem $caseRoot -Filter '*.csv').Count -eq 0) '成功と誤認する結果CSVを作らない'
+            $startupCases.Add([pscustomobject]@{ Script = $entrypoint; ExitCode = $process.ExitCode; ExternalCalls = 0; CallerPreference = 'Continue' })
+            $process.Dispose()
+        }
+    }
     # --------------------------------------------------
     # 診断ログとVMログの作成指定を変え、複製から切り戻しまでの流れを確かめる。
     # --------------------------------------------------
@@ -2631,6 +2677,7 @@ try {
         Hashes = $sourceHashes
         RealParallelRunspaces = $parallelRunspaceIds.Count
         RequestsFromParallelRunspaces = $parallelRequestCount
+        MissingCommonStartupCases = $startupCases.ToArray()
     }
     if ($ReportPath) {
         $result | ConvertTo-Json -Depth 20 | Set-Content $ReportPath -Encoding UTF8
@@ -2644,12 +2691,14 @@ try {
 }
 catch {
     if ($ReportPath) {
+        $copyFailurePath = Join-Path $global:ProceduralFixture.Repository 'copy_failures.csv'
+        $copyFailures = @(if (Test-Path $copyFailurePath) { Import-Csv $copyFailurePath -Encoding UTF8 })
         [pscustomobject]@{
             Case = $script:activeCase
             Error = $_.Exception.Message
             Position = $_.InvocationInfo.PositionMessage
             Writes = @($global:ProceduralFixture.Writes)
-            CopyFailures = @(Import-Csv (Join-Path $global:ProceduralFixture.Repository 'copy_failures.csv') -Encoding UTF8 -ErrorAction SilentlyContinue)
+            CopyFailures = $copyFailures
         } | ConvertTo-Json -Depth 30 | Set-Content ($ReportPath + '.failure.json') -Encoding UTF8
     }
     throw

@@ -1,4 +1,5 @@
 ﻿#Requires -Version 7.0
+$ErrorActionPreference = 'Stop'
 
 # ---
 # 1. step2で全サブスクリプションの保存先と新設定を確認する。

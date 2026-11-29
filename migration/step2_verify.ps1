@@ -1,6 +1,7 @@
 ﻿#Requires -Version 7.0
 # PassThruを付けると、全件OKの作業記録をstep3へ返す。結果CSVはどちらでも保存する。
 param([switch]$PassThru)
+$ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 $results = @()
 $records = @()
