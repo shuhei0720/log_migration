@@ -819,7 +819,7 @@
     "migration/step3_delete.ps1": "97e3677bb6a4fad075a323486d7cfd2fe7269ddd378a6830e2983934808cb9a2",
     "migration/step4_final_check.ps1": "a16d441f379db1260aa27c53371dfed29bb1bad1f2de26e1d3cf0c0e0747de8c",
     "test-environment/resource_types.arm.json": "3f966a4cbb8954cde16e7ec42fc9a93ce364f4f396f98bdedc80cae03b25d07c",
-    "test-environment/resource_types_fixture.ps1": "a1269018ed67913d98bf32f286e837c3405245157ce571b6b3095e58a61f2f92",
+    "test-environment/resource_types_fixture.ps1": "4c10a7b4a93834fe199fd3ec671466a3a3bd683c18dee2173a20002f8abbfc90",
     "tests/create-targets-smoke.ps1": "d920e498655a30ec967a8bac64cc126820da3d604b29b98848e0e3eca066de0d",
     "tests/migration-smoke.ps1": "d3e81283b5bbd18782e88f5485c9f29b6296291c869e0941957baed536d0c1e1",
     "tools/create_targets.ps1": "3f6808c99f1d4d1f23b7ded5dc278eef5da7920414d679ebb822022e74596cca"
@@ -6216,5 +6216,29 @@
       "CurrentFixedSourcePassNotClaimed": true
     },
     "OverallFinalComplete": false
+  },
+  "FixtureVmssSizeOptionCheck20261129": {
+    "Status": "PASS_LOCAL_API0_LIVE_DEPLOYMENT_PENDING",
+    "Scope": "テスト用のVMSSサイズを指定可能にした。移行スクリプト7本とARMテンプレートは変更なし。",
+    "Reason": "西日本で既定のStandard_D2s_v4を利用できないサブスクリプションがあり、利用可能なサイズを指定する必要があった。",
+    "ScriptSha256": "4c10a7b4a93834fe199fd3ec671466a3a3bd683c18dee2173a20002f8abbfc90",
+    "PreviousScriptSha256": "a1269018ed67913d98bf32f286e837c3405245157ce571b6b3095e58a61f2f92",
+    "DefaultVmssSize": "Standard_D2s_v4",
+    "ObservedAvailableLabVmssSize": "Standard_D2as_v7",
+    "Checks": {
+      "DefaultAndSelectedSizeForwardedToDeployment": true,
+      "PlanAndDeploySizeMustMatch": true,
+      "ChangedSizeRejectedBeforeAzureRequests": true,
+      "PlannedResourcesBothSizes": 18,
+      "DistinctTwoSubscriptionInputRegression": "PASS",
+      "NewFunctions": 0,
+      "AzureWritesDuringLocalTests": 0
+    },
+    "ActualSkuReadOnlyEvidenceSha256": "c79926af50fd04719f329a58dad78275785a7b84d2f3e9b8fb52c10595482825",
+    "LocalEvidence": {
+      "PrivatePath": "/tmp/log-migration-final4-20261129/tomorrow-readiness/vmss-size-option-fix-01/FINAL_FIX_VERIFICATION_RECEIPT.json",
+      "Sha256": "5577fe5df37dbec22a6569cc17b61fb3ffea776dda0df1b84db0ff883c31a607"
+    },
+    "LiveDeploymentExecuted": false
   }
 }

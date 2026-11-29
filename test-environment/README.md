@@ -42,6 +42,7 @@ Code Signing・Bing・ExpressRouteは提供条件により省略します。Data
 |`IncludeConditional`|有料・配置条件のあるリソースも含める|
 |`IncludeAse`|App Service Environment（ASE）を含める|
 |`LoadCount`|負荷テスト用NSGの追加数。サブネットには関連付けない|
+|`VmssSize`|VMSSのVMサイズ。既定は`Standard_D2s_v4`。利用できない地域・Subでは使用可能なサイズを指定する。PlanとDeployで同じ値を使う|
 |`BudgetJPY`|計画予算。課金を止める上限ではない|
 
 ## 3. 計画を確認して作成する

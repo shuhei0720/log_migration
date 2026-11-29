@@ -66,6 +66,7 @@ $options = @{
     IncludeAse = $false
     SkipTypes = $skipTypes
     AdminSshPublicKey = '<ssh-ed25519またはssh-rsaで始まるSSH公開鍵>'
+    VmssSize = 'Standard_D2as_v7'      # 西日本で使うVMSSのサイズ
     LoadCount = 0
 }
 & $fixture -Action Plan @options
@@ -76,7 +77,7 @@ $plan.resources | Sort-Object bundle, resourceType |
 $plan.skipped | Format-Table resourceType, reason -AutoSize
 ```
 
-作成予定は18リソースです。Planの一覧と地域を確認します。Planは料金を計算しません。VM2台（Standard_D2s_v4）とApp Serviceプラン1台（P0v3）は時間で課金されるため、予定時間をAzure料金計算ツールで見積もります。VMSSの台数は0です。`BudgetJPY`は計画額で、課金の停止上限ではありません。
+作成予定は18リソースです。Planの一覧と地域を確認します。Planは料金を計算しません。VM2台（Standard_D2s_v4）とApp Serviceプラン1台（P0v3）は時間で課金されるため、予定時間をAzure料金計算ツールで見積もります。VMSSはStandard_D2as_v7を選び、台数は0です。`BudgetJPY`は計画額で、課金の停止上限ではありません。
 
 Plan後は設定を変えず、Deployを1回実行します。会社ポリシーが旧設定を付けた後にCaptureを実行します。
 

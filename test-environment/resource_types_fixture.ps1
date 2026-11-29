@@ -9,6 +9,7 @@ param(
     [switch]$IncludeAse,
     [string[]]$SkipTypes = @('microsoft.databricks/workspaces', 'microsoft.cache/redis'),
     [string]$AdminSshPublicKey = '',
+    [string]$VmssSize = 'Standard_D2s_v4',
     [string]$PublisherEmail = 'fixture@example.invalid',
     [ValidateRange(0, 1000)][int]$LoadCount = 0
 )
@@ -395,6 +396,7 @@ if ($Action -in @('Plan', 'Deploy')){
         selectedKeys = $keys
         skipped = $skipped
         budgetJPY = $BudgetJPY
+        vmssSize = $VmssSize
         maximumHours = $MaximumHours
         scriptSha256 = (Get-FileHash $PSCommandPath).Hash
         templateSha256 = (Get-FileHash $TemplatePath).Hash
@@ -417,9 +419,9 @@ if ($Action -in @('Plan', 'Deploy')){
     # Planの後に、作成するリソースやコードが変わっていないか確認する。
     # 変わっていれば、保存済みの計画では作成を始めない。
     $reviewed = Get-Content (Join-Path $RunPath 'plan.json') -Raw | ConvertFrom-Json -AsHashtable
-    foreach ($field in @('scriptSha256', 'templateSha256')){
+    foreach ($field in @('scriptSha256', 'templateSha256', 'vmssSize')){
         if ($plan[$field] -cne $reviewed[$field]){
-            throw 'Source changed after Plan.'
+            throw 'Source or VMSS size changed after Plan.'
         }
     }
     if (($plan.resources.id -join '|') -cne ($reviewed.resources.id -join '|') -or ($plan.selectedKeys -join '|') -cne ($reviewed.selectedKeys -join '|')){
@@ -623,6 +625,7 @@ if ($Action -eq 'Deploy'){
                 sharedStorageId = $state.sharedStorageId
                 adminPassword = $password
                 adminSshPublicKey = $AdminSshPublicKey
+                vmssSize = $VmssSize
                 publisherEmail = $PublisherEmail
             }
             $parameterValues = @{}
