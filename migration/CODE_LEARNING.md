@@ -171,25 +171,27 @@ step2が全件OKの場合だけ、作業記録を`$records`へ受け取って削
 
 ## 必要時：rollback.ps1で切り戻す
 
-**[1～31行](rollback.ps1#L1)｜`$PSBoundParameters.ContainsKey`、`Read-MigrationRecord`**
+**[1～49行](rollback.ps1#L1)｜`$PSBoundParameters.ContainsKey`、`Read-MigrationRecord`**
 
-`records/<環境>/`のJSONから、切り戻すサブスクリプションを選びます。`-SubscriptionIds`を省略すると全件、指定するとそのIDの記録だけを使います。CSVは読みません。[Read-MigrationRecordのDESCRIPTION](common.ps1#L433)
+`records/<環境>/`のJSONから、切り戻すサブスクリプションを選びます。`-SubscriptionIds`を省略すると全件、指定するとそのIDの記録だけを使います。指定IDが空・重複・記録にない場合は、対象を選ぶ段階で止めます。CSVは読みません。[Read-MigrationRecordのDESCRIPTION](common.ps1#L433)
 
-**[40～53行](rollback.ps1#L40)｜`$matchesBody`、`$matchesBefore`**
+記録を1件ずつ読み、ファイル名のSub IDや、今回指定した環境と一致するか確認します。設定IDも、そのSubに属するものだけを許可します。読めない記録や不一致は`$failures`へ入れ、そのSubを処理対象から外します。
 
-旧設定の`Body`は削除前の値です。新設定では、`Body`が今回の作成値、`Before`が作業開始前の値です。現在値が`Body`・`Before`のどちらとも違えば、復元前に止めます。設定が消えている場合は、後で作り直せるため許可します。
+**[57～82行](rollback.ps1#L57)｜`$matchesBody`、`$matchesBefore`**
+
+旧設定の`Body`は削除前の値です。新設定では、`Body`が今回の作成値、`Before`が作業開始前の値です。現在値が`Body`・`Before`のどちらとも違う、またはAzureから取得できない場合は、そのSubを`$failedSubscriptions`へ入れます。このSubは変更せず、ほかのSubの確認と切り戻しを続けます。設定が消えている場合は許可します。
 
 今回作成したDCR本体と、元からあった適用除外は切り戻しでも残すため、この比較から外します。サービスの利用登録も解除しません。
 
-**[59～128行](rollback.ps1#L59)｜`foreach ($phase in @('Old', 'New'))`、`$expectedBody = $setting.Body`**
+**[88～157行](rollback.ps1#L88)｜`foreach ($phase in @('Old', 'New'))`、`$expectedBody = $setting.Body`**
 
-`$phase`はOld→Newの順です。全対象の旧診断設定・旧DCR関連付けを`Body`で復元してから、新設定を`Before`へ戻します。失敗したSubは`$failedSubscriptions`へ入れて残りを止め、ほかのSubは続けます。旧設定の復元で失敗したSubは、新設定の削除へ進みません。
+`$phase`はOld→Newの順です。確認できたSubの旧DCR関連付け・旧診断設定を`Body`で復元してから、新設定を`Before`へ戻します。失敗したSubは`$failedSubscriptions`へ入れて残りを止め、ほかのSubは続けます。旧設定の復元で失敗したSubは、新設定の削除へ進みません。
 
 すでに戻っている設定は変更しません。戻す値があれば`PUT`し、元は設定がなかった場合は`DELETE`します。今回作成したDCR本体、元からある適用除外、保存先は残します。
 
-**[130～146行](rollback.ps1#L130)｜`catch`、`Remove-Item $failurePath`**
+**[159～175行](rollback.ps1#L159)｜`catch`、`Remove-Item $failurePath`**
 
-書き込み前の全件確認で失敗した場合は、そのIDと理由を`rollback_failures.csv`へ出して全体を止めます。作業中の失敗はSubごとに集め、ほかのSubの処理を終えてから同じCSVへまとめ、エラーを返します。同じ記録でもう一度実行すると、すでに戻っている設定は変更せず、残りを戻せます。すべて成功した場合は、前回の失敗CSVを削除します。
+記録の読込み・現在値の確認・復元で起きた失敗は、Subごとに`$failures`へ集めます。ほかのSubの処理を終えてから`rollback_failures.csv`へ保存し、未完了があることをエラーで通知します。原因を解消し、`-SubscriptionIds`で失敗したSubだけを指定すると、同じ記録から残りを戻せます。すでに戻っている設定は変更せず、すべて成功した場合は前回の失敗CSVを削除します。
 
 ## 任意：precheck.ps1で事前確認する
 

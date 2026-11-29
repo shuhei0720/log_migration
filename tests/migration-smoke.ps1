@@ -310,7 +310,7 @@ function Invoke-RestMethod {
         }
         if ($methodName -eq 'DELETE' -and $path -like "*/diagnosticSettings/$($fixture.DiagnosticName)") {
             $activeRecords = @(Get-ChildItem (Join-Path $fixture.Repository 'records/dev') -Filter '*.json' | Where-Object {
-                -not $fixture.RollbackSubscriptions -or $_.BaseName -in $fixture.RollbackSubscriptions
+                $_.BaseName -eq $subscription -and (-not $fixture.RollbackSubscriptions -or $_.BaseName -in $fixture.RollbackSubscriptions)
             } | ForEach-Object {
                 Get-Content $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             })
@@ -1606,7 +1606,9 @@ try {
         $global:ProceduralFixture.Resources[$new.Id].properties.logs[0].enabled = $false
         Reset-Observation
         Invoke-ReplayStep rollback -ExpectFailure
-        Assert-Replay ($global:ProceduralFixture.Writes.Count -eq 0) '外部変更時は復元も削除も開始しない'
+        $failedSubscription = ($new.Id -split '/')[2]
+        Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -like "/subscriptions/$failedSubscription/*").Count -eq 0) '外部変更があるSubは復元も削除も開始しない'
+        Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -notlike "/subscriptions/$failedSubscription/*").Count -gt 0) '外部変更がないSubは切り戻す'
     }
     Invoke-ReplayCase '保存先GET失敗を未存在と扱わず削除前に停止する' {
         Invoke-ReplayStep copy
@@ -2020,8 +2022,101 @@ try {
         Invoke-ReplayStep verify -ExpectFailure
         Invoke-ReplayStep delete -ExpectFailure
         Invoke-ReplayStep rollback -ExpectFailure
-        Assert-Replay ($global:ProceduralFixture.Writes.Count -eq 0) '余分な収集源があるDCRも旧設定も上書きしない'
+        $failedSubscription = $global:ProceduralFixture.Subscriptions[0]
+        Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -like "/subscriptions/$failedSubscription/*").Count -eq 0) '余分な収集源があるSubはDCRも旧設定も上書きしない'
+        Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -notlike "/subscriptions/$failedSubscription/*").Count -gt 0) 'DCRに変更がないSubは切り戻す'
         Assert-Replay ($global:ProceduralFixture.Resources[$ids.Dcr].properties.dataSources.performanceCounters[0].name -eq 'externally-added') '外部変更は保持'
+    }
+    Invoke-ReplayCase '共通の移行元指定が全Subの記録と違えば設定変更を始めない' {
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep delete
+        $records = @(Get-FixtureRecords)
+        $recordHashes = @{}
+        foreach ($record in $records) {
+            $path = Join-Path $global:ProceduralFixture.Repository "records/dev/$($record.Target.SubscriptionId).json"
+            $recordHashes[$path] = (Get-FileHash $path).Hash
+        }
+        # 今回の指定値だけを変え、別の作業の記録を全Subへ適用しようとする状態にする。
+        $commonPath = Join-Path $global:ProceduralFixture.Repository 'common.ps1'
+        $common = Get-Content $commonPath -Raw -Encoding UTF8
+        $common.Replace("'$($global:ProceduralFixture.SourceWorkspace)'", "'$($global:ProceduralFixture.SourceWorkspace)-other'") | Set-Content $commonPath -Encoding UTF8
+        Reset-Observation
+        Invoke-ReplayStep rollback -ExpectFailure
+        $failures = @(Import-Csv (Join-Path $global:ProceduralFixture.Repository 'rollback_failures.csv'))
+        Assert-Replay ($failures.Count -eq $records.Count -and @($failures.SubscriptionId | Sort-Object -Unique).Count -eq $records.Count) '共通指定が違う場合は全Subを失敗として報告する'
+        Assert-Replay ($global:ProceduralFixture.Requests.Count -eq 0 -and $global:ProceduralFixture.Writes.Count -eq 0) '全記録が不一致ならAzureへの取得も書込みも始めない'
+        foreach ($path in $recordHashes.Keys) {
+            Assert-Replay ((Get-FileHash $path).Hash -eq $recordHashes[$path]) '不一致の作業記録をそのまま残す'
+        }
+    }
+    # 記録を読めない場合も、現在値の取得に失敗した場合も、そのSubを変更せず他を戻す。
+    foreach ($recordError in @('JSON破損', '環境の相違', '別Subの設定ID')) {
+        Invoke-ReplayCase "記録の$recordError は該当Subだけ保留し、記録修正後に再実行できる" {
+            Invoke-ReplayStep copy
+            Invoke-ReplayStep delete
+            $records = @(Get-FixtureRecords)
+            $failedSubscription = $global:ProceduralFixture.Subscriptions[0]
+            $healthyRecord = @($records | Where-Object { $_.Target.SubscriptionId -ne $failedSubscription })[0]
+            $recordPath = Join-Path $global:ProceduralFixture.Repository "records/dev/$failedSubscription.json"
+            $originalBytes = [IO.File]::ReadAllBytes($recordPath)
+            if ($recordError -eq 'JSON破損') {
+                [IO.File]::WriteAllText($recordPath, '{invalid-json', [Text.Encoding]::UTF8)
+            }
+            else {
+                $saved = Get-Content $recordPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+                if ($recordError -eq '環境の相違') {
+                    $saved.Context.SourceWorkspace = '/other-workspace'
+                }
+                else {
+                    $saved.OldSettings[0].Id = $saved.OldSettings[0].Id.Replace($failedSubscription, $healthyRecord.Target.SubscriptionId)
+                }
+                $saved | ConvertTo-Json -Depth 50 | Set-Content $recordPath -Encoding UTF8
+            }
+            $invalidRecordHash = (Get-FileHash $recordPath).Hash
+            Reset-Observation
+            Invoke-ReplayStep rollback -ExpectFailure
+            $failures = @(Import-Csv (Join-Path $global:ProceduralFixture.Repository 'rollback_failures.csv'))
+            Assert-Replay ($failures.Count -eq 1 -and $failures[0].SubscriptionId -eq $failedSubscription) '読めない記録のSubと理由を1行に記録する'
+            Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -like "/subscriptions/$failedSubscription/*").Count -eq 0) '不正な記録のSubに書き込まない'
+            Assert-Replay ((Get-FileHash $recordPath).Hash -eq $invalidRecordHash) '不正な記録を勝手に書き換えない'
+            foreach ($old in $healthyRecord.OldSettings) {
+                Assert-Replay ($global:ProceduralFixture.Resources.ContainsKey($old.Id)) '正常Subの旧設定を復元する'
+            }
+            foreach ($setting in @($healthyRecord.NewSettings | Where-Object { -not $_.KeepOnRollback -and -not $_.Before })) {
+                Assert-Replay (-not $global:ProceduralFixture.Resources.ContainsKey($setting.Id)) '正常Subの新設定と今回の適用除外を取り消す'
+            }
+            [IO.File]::WriteAllBytes($recordPath, $originalBytes)
+            Reset-Observation
+            Invoke-ReplayStep rollback
+            Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -notlike "/subscriptions/$failedSubscription/*").Count -eq 0) '再実行で完了済みSubを変更しない'
+            foreach ($old in $records.OldSettings) {
+                Assert-Replay ($global:ProceduralFixture.Resources.ContainsKey($old.Id)) '記録修正後に全旧設定を復元できる'
+            }
+            Assert-Replay (-not (Test-Path (Join-Path $global:ProceduralFixture.Repository 'rollback_failures.csv'))) '全Subが成功したら失敗CSVを残さない'
+        }
+    }
+    Invoke-ReplayCase '切戻し前のGET失敗は該当Subだけ保留し、再実行で残りを戻せる' {
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep delete
+        $records = @(Get-FixtureRecords)
+        $failedSubscription = $global:ProceduralFixture.Subscriptions[0]
+        $failedRecord = @($records | Where-Object { $_.Target.SubscriptionId -eq $failedSubscription })[0]
+        $setting = @($failedRecord.NewSettings | Where-Object Kind -eq 'Diagnostic')[0]
+        $global:ProceduralFixture.Failures["GET $($setting.Id)"] = 4
+        Reset-Observation
+        Invoke-ReplayStep rollback -ExpectFailure
+        $failures = @(Import-Csv (Join-Path $global:ProceduralFixture.Repository 'rollback_failures.csv'))
+        Assert-Replay ($failures.Count -eq 1 -and $failures[0].SubscriptionId -eq $failedSubscription -and $failures[0].ResourceId -eq $setting.Id) 'GET失敗のSubと設定IDを記録する'
+        Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -like "/subscriptions/$failedSubscription/*").Count -eq 0) '取得できないSubに書き込まない'
+        foreach ($old in @($records | Where-Object { $_.Target.SubscriptionId -ne $failedSubscription }).OldSettings) {
+            Assert-Replay ($global:ProceduralFixture.Resources.ContainsKey($old.Id)) 'GET失敗がないSubは旧設定へ戻す'
+        }
+        Reset-Observation
+        Invoke-ReplayStep rollback
+        Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -notlike "/subscriptions/$failedSubscription/*").Count -eq 0) 'GET失敗解消後も完了済みSubを書き直さない'
+        foreach ($old in $records.OldSettings) {
+            Assert-Replay ($global:ProceduralFixture.Resources.ContainsKey($old.Id)) '再実行で全旧設定を復元する'
+        }
     }
     Invoke-ReplayCase '未選択Subの記録JSONが壊れていても指定Subだけを切り戻せる' {
         Invoke-ReplayStep copy

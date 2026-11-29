@@ -6,7 +6,7 @@ $subscriptionFilterProvided = $PSBoundParameters.ContainsKey('SubscriptionIds')
 
 # ---
 # 1. 切り戻すサブスクリプションの作業記録をJSONから読み込む。CSVは使わない。
-# 記録のサブスクリプションIDとファイル名を比べ、環境と移行元も今回の指定と同じか確認する。
+# 記録のサブスクリプションID・環境・移行元を確認し、読めないSubは保留してほかを続ける。
 # ---
 $recordFiles = @(Get-ChildItem $recordDirectory -Filter '*.json')
 if ($subscriptionFilterProvided) {
@@ -18,37 +18,66 @@ if ($subscriptionFilterProvided) {
     }
     $recordFiles = @($recordFiles | Where-Object { $_.BaseName -in $SubscriptionIds })
 }
-$records = @(foreach ($file in $recordFiles) {
-    $saved = Get-Content $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-    if ($saved.Target.SubscriptionId -ne $file.BaseName) {
-        throw '記録のSub IDとファイル名が一致しません。'
-    }
-    Read-MigrationRecord -Target $saved.Target
-})
-if (-not $records.Count) {
-    throw '切り戻す記録がありません。'
-}
 $failurePath = Join-Path $PSScriptRoot 'rollback_failures.csv'
 $failures = @()
+$records = @(foreach ($file in $recordFiles) {
+    $subscriptionId = $file.BaseName
+    try {
+        $saved = Get-Content $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+        if ($saved.Target.SubscriptionId -ne $subscriptionId) {
+            throw '記録のSub IDとファイル名が一致しません。'
+        }
+        $record = Read-MigrationRecord -Target $saved.Target
+        # 別SubのIDが混ざった記録では、そのSubの復元・取消を始めない。
+        foreach ($setting in @($record.OldSettings) + @($record.NewSettings) + @($record.Destinations)) {
+            if ($setting.Id -notlike "/subscriptions/$subscriptionId/*") {
+                throw "記録の設定IDが対象Sub以外です: $($setting.Id)"
+            }
+        }
+        $record
+    }
+    catch {
+        $failures += [pscustomobject]@{
+            SubscriptionId = $subscriptionId
+            ResourceId = $file.FullName
+            Reason = $_.Exception.Message
+        }
+    }
+})
+if (-not $records.Count -and -not $failures.Count) {
+    throw '切り戻す記録がありません。'
+}
 $failedSubscriptions = @()
 try {
     # ---
     # 2. 切り戻す設定の現在値を調べ、記録後に別の変更が入っていないか確認する。
-    # 保存した設定値（Body）・作業前の値（Before）のどちらとも違えば、Azureへ書き込む前に止める。
+    # 保存した設定値（Body）・作業前の値（Before）のどちらとも違えば、そのSubを変更せず保留する。
     # ---
     # 設定がない場合も許可する。今回作成したDCR本体と元からある適用除外は、残すため比較しない。
     foreach ($record in $records) {
         $subscriptionId = $record.Target.SubscriptionId
-        foreach ($setting in @($record.OldSettings) + @($record.NewSettings)) {
-            if ($setting.KeepOnRollback -or ($setting.Kind -eq 'Exemption' -and $setting.Before)) {
-                continue
+        $setting = $null
+        try {
+            foreach ($setting in @($record.OldSettings) + @($record.NewSettings)) {
+                if ($setting.KeepOnRollback -or ($setting.Kind -eq 'Exemption' -and $setting.Before)) {
+                    continue
+                }
+                $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $setting.Kind
+                $matchesBody = Test-Configuration $current $setting.Body -Exact
+                $matchesBefore = Test-Configuration $current $setting.Before -Exact
+                if ($current -and -not ($matchesBody -or $matchesBefore)) {
+                    throw "保存した値と異なる設定です: $($setting.Id)"
+                }
             }
-            $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $setting.Kind
-            $matchesBody = Test-Configuration $current $setting.Body -Exact
-            $matchesBefore = Test-Configuration $current $setting.Before -Exact
-            if ($current -and -not ($matchesBody -or $matchesBefore)) {
-                throw "保存した値と異なる設定です: $($setting.Id)"
+        }
+        catch {
+            # このSubは変更せず保留し、ほかのSubの事前確認と切り戻しを続ける。
+            $failures += [pscustomobject]@{
+                SubscriptionId = $subscriptionId
+                ResourceId = $setting.Id
+                Reason = $_.Exception.Message
             }
+            $failedSubscriptions += $subscriptionId
         }
     }
 
