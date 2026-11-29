@@ -1,5 +1,5 @@
 {
-  "StatusMeaning": "元のStatus・FinalVerificationなどは以前の実行時点の履歴。今回2Subの最新結果はLatestIntegrationVerification20261128を参照する。過去の3Sub試験や費用を今回へ合算しない。",
+  "StatusMeaning": "冒頭のStatus・LatestVerificationStatus・FinalVerificationなどは以前の実行時点の履歴。11月29日の切り戻し修正と検証状況はRollbackVerification20261129、11月28日の2Sub実機結果はLatestIntegrationVerification20261128を参照する。修正後の4Sub実機総合試験は実施中であり、過去のPASS・件数・費用を合算しない。",
   "LatestVerificationStatus": "TWO_SUB_FUNCTIONAL_PASS_PHYSICAL_AND_ORIGINAL_STRUCTURE_RESTORED_27_OF_28_PROVIDERS_RESTORED_ONE_NETWORK_PENDING_COST_PARTIAL",
   "Status": "PASS",
   "RecordedAt": "2026-11-28T12:39:51.867330+00:00",
@@ -796,7 +796,7 @@
     "AzureRequests": 0,
     "ReplaySuitesRerun": false
   },
-  "CurrentRuntimeCodeHashes": {
+  "CurrentRuntimeCodeHashesBeforeRollbackFix20261129": {
     "migration/common.ps1": "dbb220a5b14a67f73935e43bcdbd41f1540a993eff32c783f70ccc002ddd7f72",
     "migration/precheck.ps1": "ef76143d12dcdf4e06bf471714e3f713582a905a36f385b561faa93cf1741b1d",
     "migration/rollback.ps1": "30c37b2bd9a1996953d974eb42f64542facc8992d6ae3bf818e442f4e663aad5",
@@ -808,6 +808,20 @@
     "test-environment/resource_types_fixture.ps1": "113da6df98e7d8ca09f8ddafd6a717cd3ed7445c09a8f1ce011d0b0189fa7994",
     "tests/create-targets-smoke.ps1": "d920e498655a30ec967a8bac64cc126820da3d604b29b98848e0e3eca066de0d",
     "tests/migration-smoke.ps1": "c2679d63081950070c4f052e400b86167e9211148d279e19604d05585d969680",
+    "tools/create_targets.ps1": "3f6808c99f1d4d1f23b7ded5dc278eef5da7920414d679ebb822022e74596cca"
+  },
+  "CurrentRuntimeCodeHashes": {
+    "migration/common.ps1": "dbb220a5b14a67f73935e43bcdbd41f1540a993eff32c783f70ccc002ddd7f72",
+    "migration/precheck.ps1": "ef76143d12dcdf4e06bf471714e3f713582a905a36f385b561faa93cf1741b1d",
+    "migration/rollback.ps1": "629f2f7a5ea1e5f70714c7569c689c5e3c38f26828a4eb58a4d8e5741f4deece",
+    "migration/step1_copy.ps1": "fb8c58b2b9c4b52d61d64a2b42bd1545fa8941a4e1b89f3481349cfa04f7e49c",
+    "migration/step2_verify.ps1": "14117514f586342c28e34981fead9c6d22c96cbffb3250ae13e2236b7395a105",
+    "migration/step3_delete.ps1": "0e9bc2959e91094358501f1e16175c2c53e12934f63e4bd1d7f250a7434a8ffa",
+    "migration/step4_final_check.ps1": "077df80783991048bb7f9fba55304838dff959e10a67ceec160a720dcf45924b",
+    "test-environment/resource_types.arm.json": "3f966a4cbb8954cde16e7ec42fc9a93ce364f4f396f98bdedc80cae03b25d07c",
+    "test-environment/resource_types_fixture.ps1": "113da6df98e7d8ca09f8ddafd6a717cd3ed7445c09a8f1ce011d0b0189fa7994",
+    "tests/create-targets-smoke.ps1": "d920e498655a30ec967a8bac64cc126820da3d604b29b98848e0e3eca066de0d",
+    "tests/migration-smoke.ps1": "9550b0bd8439c37672a9741fb2d77720de016240539aa41b122a34b64cc7f1e2",
     "tools/create_targets.ps1": "3f6808c99f1d4d1f23b7ded5dc278eef5da7920414d679ebb822022e74596cca"
   },
   "CodeHashNotes": "MigrationReplay・CsvGenerator・PromotionEquivalence・RuntimeCodeHashes・ShippingLayout・Documents・CommentReviewは各確認時点の記録。最新の実行コードSHAはCurrentRuntimeCodeHashes、日本語JSON修正後の再試験はJSON_ENCODING_FIX.jsonを参照。過去のSHAは保持している。 最新の自己診断・既存保存先再利用の試験はWORKSPACE_DIAGNOSTIC_REUSE.jsonを参照。 最新のWindows向けCLI引数修正とCSV再試験はWINDOWS_CLI_FIX.jsonを参照。 最新のCSV生成のdev/sand対応・有効状態での絞り込みはCSV_DEV_SAND_ENABLED.jsonを参照。 最新のStorage事前登録・地域別ZRS/LRS選択の試験はSTORAGE_REGISTRATION_REDUNDANCY.jsonを参照。",
@@ -5706,7 +5720,7 @@
       "FinalCostRefresh": "COMPLETE_AS_OF_2026_11_27_230736_UTC_NOT_FINAL_BILL"
     }
   },
-  "HistoricalCodeHashNote": "従来のCurrentRuntimeCodeHashes等は、それぞれの確認時点の値。今回実機試験した正本のcommit・SHA・結果はFinalVerificationを参照。CurrentRuntimeCodeHashesとCodeHashNotes内の「最新」は当時の記録であり、今回の出荷対象全体を示さない。既存6本はSourceUnderTest、新step4のコード・ローカル試験・Windows/Azure実機結果はAdditionalScriptUnderTestへ分けて記録している。",
+  "HistoricalCodeHashNote": "RuntimeCodeHashes・PreviousCurrentRuntimeCodeHashes・CurrentRuntimeCodeHashesBeforeRollbackFix20261129と、CodeHashNotes内の「最新」は当時の記録。CurrentRuntimeCodeHashesだけは現在の公開ファイルのSHAを示し、実機試験済みという意味ではない。過去の正本commit・SHA・実機結果はFinalVerificationおよびLatestIntegrationVerification20261128、11月29日の修正後の検証状況はRollbackVerification20261129を参照する。",
   "PreviousRecordedAt": "2026-11-26T13:42:45+09:00",
   "PreviousCurrentRuntimeCodeHashes": {
     "migration/common.ps1": "d4d6cbbd3a5d213996d9973090c237bca2d7694912464f338289e6b2a3d2a509",
@@ -5720,11 +5734,27 @@
     "tests/migration-smoke.ps1": "ff66453381a9cc1cd81482d6e63afa41becbcc5a6ab10a2a3db240675ccb67f0",
     "tools/create_targets.ps1": "3f6808c99f1d4d1f23b7ded5dc278eef5da7920414d679ebb822022e74596cca"
   },
-  "CurrentRuntimeCodeHashMeaning": "現在公開している実ファイルのSHA。実機のcommon.ps1は承認済み入力変数だけを置き換えた別SHAとして実行証拠に残す。",
+  "CurrentRuntimeCodeHashMeaning": "現在公開している実ファイルのSHA。変更前の12件はCurrentRuntimeCodeHashesBeforeRollbackFix20261129へ保持した。実機のcommon.ps1は承認済み入力変数だけを置き換えた別SHAとして実行証拠に残す。実機試験の完了状況とは区別する。",
   "DocumentsHistoryMeaning": "Documentsの84リンク等は以前の検証票の履歴。現在の最終静的確認はLatestStaticVerificationへ別記する。",
-  "LatestStaticVerification": {
+  "PreviousStaticVerificationBeforeRollbackFix20261129": {
     "Status": "PENDING_ROOT_FINAL_STATIC_EVIDENCE",
     "Old84LinksNotClaimedAsCurrent": true
+  },
+  "LatestStaticVerification": {
+    "Status": "STATIC_CHECKS_PASS_NOT_FINAL_RELEASE_APPROVAL",
+    "SourceCommit": "67cc744c4cb22736ff79d73323e72fa97dc5b59c",
+    "ReviewedDateUtc": "2026-11-29",
+    "LocalMarkdownLinks": 155,
+    "BrokenPathHeadingOrPowerShellLineLinks": 0,
+    "InvalidCodeLearningLineRanges": 0,
+    "ParsedRepositoryJsonFiles": 10,
+    "JsonParseErrors": 0,
+    "CurrentRuntimeCodeHashesReference": "CurrentRuntimeCodeHashes",
+    "CurrentRuntimeCodeHashesMatchedActualFiles": 12,
+    "RollbackSha256": "629f2f7a5ea1e5f70714c7569c689c5e3c38f26828a4eb58a4d8e5741f4deece",
+    "AzureRequests": 0,
+    "Old84LinksNotClaimedAsCurrent": true,
+    "OverallFinalComplete": false
   },
   "PreviousLatestVerificationStatus": "FUNCTIONAL_TESTS_AND_BASELINE_PASS_ONE_PROVIDER_PENDING",
   "LatestIntegrationVerification20261128": {
@@ -6046,6 +6076,47 @@
     ],
     "PrivateCleanupFixesAreDistributedCodeChanges": false,
     "PreviousCostQueryUtc": "2026-11-28T04:59:19Z"
+  },
+  "RollbackVerification20261129": {
+    "Status": "LOCAL_TESTS_PASS_REAL_INTEGRATION_IN_PROGRESS",
+    "SourceCommit": "67cc744c4cb22736ff79d73323e72fa97dc5b59c",
+    "CanonicalChanged": [
+      "migration/rollback.ps1"
+    ],
+    "OtherCanonicalSixUnchanged": true,
+    "RollbackSha256": "629f2f7a5ea1e5f70714c7569c689c5e3c38f26828a4eb58a4d8e5741f4deece",
+    "PublicTestSha256": "9550b0bd8439c37672a9741fb2d77720de016240539aa41b122a34b64cc7f1e2",
+    "LocalTests": {
+      "Runtime": "Linux / PowerShell 7.5.4",
+      "PublicSuite": {
+        "Result": "PASS",
+        "Cases": 117,
+        "Checks": 2112
+      },
+      "FourSubscriptionSuite": {
+        "Result": "PASS",
+        "Cases": 18,
+        "Checks": 2038
+      },
+      "StartupChecks": {
+        "Result": "PASS",
+        "Cases": 3,
+        "Requests": 0,
+        "Writes": 0,
+        "FreshReexecution": false,
+        "ExactSameSourceBytesAsCurrentPublic": true
+      },
+      "AzureRequests": 0,
+      "Evidence": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/approved-startup-stop-qa/APPROVED_STARTUP_STOP_RECEIPT.json",
+        "Sha256": "f7eb122b02ca48933a3d1e15a7856b7b3d66b229de811026b83a1cfd9ea8ec97"
+      }
+    },
+    "FourSubscriptionAzureIntegration": {
+      "Status": "IN_PROGRESS",
+      "CurrentFixedSourcePassNotClaimed": true
+    },
+    "OverallFinalComplete": false
   },
   "PreviousStatusMeaning": "冒頭のStatus・RecordedAt・Scopeなど元の項目は2026-11-26時点の記録です。今回の最終確認はFinalVerificationを参照してください。過去のPASSを今回の出荷判定へ読み替えません。"
 }
