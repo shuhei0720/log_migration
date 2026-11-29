@@ -819,12 +819,35 @@
     "migration/step3_delete.ps1": "97e3677bb6a4fad075a323486d7cfd2fe7269ddd378a6830e2983934808cb9a2",
     "migration/step4_final_check.ps1": "a16d441f379db1260aa27c53371dfed29bb1bad1f2de26e1d3cf0c0e0747de8c",
     "test-environment/resource_types.arm.json": "3f966a4cbb8954cde16e7ec42fc9a93ce364f4f396f98bdedc80cae03b25d07c",
-    "test-environment/resource_types_fixture.ps1": "113da6df98e7d8ca09f8ddafd6a717cd3ed7445c09a8f1ce011d0b0189fa7994",
+    "test-environment/resource_types_fixture.ps1": "a1269018ed67913d98bf32f286e837c3405245157ce571b6b3095e58a61f2f92",
     "tests/create-targets-smoke.ps1": "d920e498655a30ec967a8bac64cc126820da3d604b29b98848e0e3eca066de0d",
     "tests/migration-smoke.ps1": "d3e81283b5bbd18782e88f5485c9f29b6296291c869e0941957baed536d0c1e1",
     "tools/create_targets.ps1": "3f6808c99f1d4d1f23b7ded5dc278eef5da7920414d679ebb822022e74596cca"
   },
-  "CodeHashNotes": "MigrationReplay・CsvGenerator・PromotionEquivalence・RuntimeCodeHashes・ShippingLayout・Documents・CommentReviewは各確認時点の記録。最新の実行コードSHAはCurrentRuntimeCodeHashes、日本語JSON修正後の再試験はJSON_ENCODING_FIX.jsonを参照。過去のSHAは保持している。 最新の自己診断・既存保存先再利用の試験はWORKSPACE_DIAGNOSTIC_REUSE.jsonを参照。 最新のWindows向けCLI引数修正とCSV再試験はWINDOWS_CLI_FIX.jsonを参照。 最新のCSV生成のdev/sand対応・有効状態での絞り込みはCSV_DEV_SAND_ENABLED.jsonを参照。 最新のStorage事前登録・地域別ZRS/LRS選択の試験はSTORAGE_REGISTRATION_REDUNDANCY.jsonを参照。",
+  "FixtureSubscriptionInputCheck20261129": {
+    "Status": "PASS_LOCAL_API0",
+    "Scope": "テスト用作成スクリプトの入力チェック3行。移行の正本とARMテンプレートは変更なし。",
+    "Change": "サブスクリプションIDが異なる2つでなければ、Planの出力やAzureへの操作を始める前に停止する。",
+    "PowerShellVersion": "7.5.4",
+    "ScriptSha256": "a1269018ed67913d98bf32f286e837c3405245157ce571b6b3095e58a61f2f92",
+    "PreviousScriptSha256": "113da6df98e7d8ca09f8ddafd6a717cd3ed7445c09a8f1ce011d0b0189fa7994",
+    "Checks": {
+      "PowerShellParseErrors": 0,
+      "NormalTwoSubscriptionsPlannedResources": 18,
+      "DuplicateIdRejected": true,
+      "CaseOnlyDuplicateRejected": true,
+      "OneIdRejected": true,
+      "ThreeIdsRejected": true,
+      "RejectedBeforePlanOutput": true
+    },
+    "AzureRequests": 0,
+    "LiveDeploymentExecuted": false,
+    "Evidence": {
+      "PrivatePath": "/tmp/log-migration-final4-20261129/tomorrow-readiness/public-guard-applied-validation-01/APPLIED_VERIFICATION_RECEIPT.json",
+      "Sha256": "71cf2d34f4dbf802077263e2d48c8a39a73265d49af335cf5058ac519ccbcd82"
+    }
+  },
+  "CodeHashNotes": "MigrationReplay・CsvGenerator・PromotionEquivalence・RuntimeCodeHashes・ShippingLayout・Documents・CommentReviewは各確認時点の記録。最新の実行コードSHAはCurrentRuntimeCodeHashes、日本語JSON修正後の再試験はJSON_ENCODING_FIX.jsonを参照。過去のSHAは保持している。 最新の自己診断・既存保存先再利用の試験はWORKSPACE_DIAGNOSTIC_REUSE.jsonを参照。 最新のWindows向けCLI引数修正とCSV再試験はWINDOWS_CLI_FIX.jsonを参照。 最新のCSV生成のdev/sand対応・有効状態での絞り込みはCSV_DEV_SAND_ENABLED.jsonを参照。 最新のStorage事前登録・地域別ZRS/LRS選択の試験はSTORAGE_REGISTRATION_REDUNDANCY.jsonを参照。 テスト用作成スクリプトのSub IDチェックはFixtureSubscriptionInputCheck20261129に記録。",
   "ExampleCsvReview": {
     "Status": "PASS",
     "Path": "migration/targets.example.csv",

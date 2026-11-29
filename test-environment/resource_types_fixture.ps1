@@ -34,6 +34,9 @@ $SubnetNames = [ordered]@{
 $SubnetPrefixLengths = @{Protect=27;Private=26;ApplicationGateway=24;VNetIntegration=26;AzureFirewall=26}
 $MaximumHours = 6
 $ErrorActionPreference = 'Stop'
+if ($SubscriptionIds.Count -ne 2 -or @($SubscriptionIds | Sort-Object -Unique).Count -ne 2) {
+    throw '異なる2つのサブスクリプションIDを指定してください。'
+}
 $Utf8 = [Text.UTF8Encoding]::new($false)
 $ArmBase = 'https://management.azure.com'
 $TemplatePath = Join-Path $PSScriptRoot 'resource_types.arm.json'
