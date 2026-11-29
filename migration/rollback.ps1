@@ -2,6 +2,7 @@
 # SubscriptionIdsで戻すサブスクリプションを選ぶ。省略すると、この環境で記録した全サブスクリプションを戻す。
 param([string[]]$SubscriptionIds)
 $subscriptionFilterProvided = $PSBoundParameters.ContainsKey('SubscriptionIds')
+$ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1') -SkipCsv
 
 # ---
