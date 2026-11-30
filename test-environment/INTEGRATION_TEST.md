@@ -84,7 +84,7 @@ $ledger.scopes | Group-Object actualStatus | Select-Object Name, Count
 次の `Deploy` が2つのグループを作ります。前回の作業フォルダには実行記録を残してください。
 
 1. **前回のFirewallを確認する。** Azureポータルで、2つ目のVNetがあるリソースグループの「デプロイ」を開きます。`fx-<前回のRunId>-firewall` が実行中なら、終了後にリソースの一覧を確認します。前回の `run-ledger.json` の `ownedExternalResources` にあるIDと、リソースの `fixtureRunId` タグが一致するものだけを、Firewall本体 → 専用パブリックIP → Firewallポリシーの順に削除します。VNetとそのグループは残します。AKSなどの管理用グループが残っている場合も、今回のテスト用と確認できたものだけを[片付けます](#6-片付ける)。
-2. **SQLが `ProvisioningDisabled` だった場合。** 1つ目のサブスクリプションでSQLサーバーの新規作成が許可されたリージョンを使います。配置先はテスト用スクリプト冒頭の `$Locations` の `A-R3` です。ここを変えると、同じ配置先のStorageやKey Vaultなども移ります。今の地域を使う場合はAzureポータルから[SQLのリージョン利用を申請](https://learn.microsoft.com/ja-jp/azure/azure-sql/database/quota-increase-request?view=azuresql)し、承認後に進みます。
+2. **SQLが `ProvisioningDisabled` だった場合。** `A-R3` はSQL・Storage・Key Vaultなどが共用する配置先です。現在の地域を使ってテストを続けるには、Azureポータルの「ヘルプとサポート」から「サービスおよびサブスクリプション制限（クォータ）」を開きます。1つ目のサブスクリプションと「SQL Database」を選び、クォータの詳細で「リージョン アクセス」を申請します。地域には、今回の `Plan` でSQLサーバーの行に表示された場所を指定します（配布時の既定値はカナダ中部）。再実行はリージョン利用の承認後に行います。[Microsoftの画面付き申請手順](https://learn.microsoft.com/ja-jp/azure/azure-sql/database/quota-increase-request?view=azuresql#enable-subscription-access-to-a-region)
 3. **StorageへのPrivate Endpointを作る場合。** Azureポータルの「サブスクリプション」で2つ目を選び、「リソース プロバイダー」で `Microsoft.Storage` を検索します。`NotRegistered` なら「登録」を選び、`Registered` になったことを確認します。
 4. **手順1の `$run` を未使用の値に変えて、手順1・2を順に実行します。** これで作業フォルダも `$options.RunId` も新しい値になります。`Plan` の一覧でSQLの配置先を確認してから `Deploy` を実行します。移行テストは、新しい環境の `Deploy` と `Capture` が完了してから始めます。
 
