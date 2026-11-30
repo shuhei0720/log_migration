@@ -1,5 +1,5 @@
 {
-  "StatusMeaning": "最新結果はLatestIntegrationVerification20261129。機能・配布手順・全1545原票回収・4SubのRG/resources0・元softLAW3保持は成功。費用照会は完了したが請求データに遅延あり。サービス利用登録の解除完了と元の管理構造の最終照合を確認中。以前のノードは履歴として保持し、件数・費用・解除待ちを現在へ読み替えない。",
+  "StatusMeaning": "最新結果はLatestIntegrationVerification20261129。機能・配布手順・全1545原票回収・4SubのRG/resources0・元softLAW3保持は成功。費用照会は完了したが請求データに遅延あり。元の権限・ポリシー・管理構造の最終照合も成功。残るMicrosoft.Network2件の解除完了を確認中。以前のノードは履歴として保持し、件数・費用・解除待ちを現在へ読み替えない。",
   "LatestVerificationStatus": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
   "Status": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
   "RecordedAt": "2026-11-30T01:52:00.754899+00:00",
@@ -5765,8 +5765,8 @@
   },
   "LatestStaticVerification": {
     "Status": "PASS_CURRENT_DOCS_AND_UNCHANGED_SOURCE_PROVIDER_RESTORATION_PENDING",
-    "ReviewedAtUtc": "2026-11-30T01:52:47.781542+00:00",
-    "SourceHeadBeforeDocsCommit": "8d2671250cda7daf1ed1e11770b589b2f8a27ad8",
+    "ReviewedAtUtc": "2026-11-30T01:57:16.856042+00:00",
+    "SourceHeadBeforeDocsCommit": "476bb3fd6a0b7a0ab336b1162252ac51d833d9d0",
     "CurrentRuntimeCodeHashesMatchedActualFiles": 12,
     "LocalMarkdownLinks": 122,
     "LearningRanges": 33,
@@ -5776,10 +5776,11 @@
     "CurrentIntegrationTemplateRows": 81,
     "ProductionChecklistRows": 8,
     "AzureRequests": 0,
-    "PrivateReceiptSha256": "fa58b6852e554aabd191da5752ab91f42aa07787db08ae9bcd4f7a6d5df57609",
+    "PrivateReceiptSha256": "f2a1f23717e56d1c7177b4062caac436fd1fd7195f06faabfa70a68f0149f4e0",
     "AllFourResourceGroupsAndResourcesZero": true,
     "CostQueryComplete": true,
-    "ProviderRestorationStillInProgress": true
+    "ProviderRestorationStillInProgress": true,
+    "ManagementAndPermissionBaselinePassed": true
   },
   "PreviousLatestVerificationStatus": "FUNCTIONAL_TESTS_AND_BASELINE_PASS_ONE_PROVIDER_PENDING",
   "LatestIntegrationVerification20261128": {
@@ -6745,6 +6746,17 @@
           "PrivatePath": "/tmp/log-migration-final4-20261129/cleanup-readiness/iam-mg-rp-scope-01/actual-provider39-01/COMPLETION_IMMUTABLE.json",
           "Sha256": "1ff907bc428b08a7e2c993b1da778f0f3ee2737533700f64fbe09df389d7fdf9"
         }
+      },
+      "OriginalRolesPreserved": 6,
+      "OriginalRootPoliciesPreserved": 3,
+      "OriginalCSecurityCenterBuiltInPreserved": true,
+      "OriginalManagementGroupsAndParentsPreserved": 3,
+      "AllFourSubscriptionParentsRestored": true,
+      "TemporaryRoles13LabManagementGroupAndPolicy5Absent": true,
+      "AllFourPolicyExemptionsAndLocksZero": true,
+      "ManagementAndPermissionsCompletionEvidence": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/cleanup-readiness/final-baseline-iam-policy-mg-readonly-01/FINAL_BASELINE_IAM_POLICY_MG_IMMUTABLE.json",
+        "Sha256": "622c4f9b3e91ccad4bee0125a73f3916097ee3ebc092882c297e9e19a9b6739c"
       }
     },
     "Cost": {
