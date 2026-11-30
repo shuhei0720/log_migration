@@ -25,7 +25,7 @@ $results | Group-Object SubscriptionId, Result | Select-Object Name, Count
 
 `LogDestination`・`VmLogDestination`が`None`・空欄の場合、送信設定については、その側の旧送信が削除されていれば合格です。新しい送信設定は作成対象に含めません。
 
-新設保存先の保持期間は、Log Analytics全体が90日、Event・Syslogが合計1,095日です。ストレージは最終更新から1,095日を超えたappendBlobを削除します。再利用した保存先には、これらの新設時の値を要求しません。詳しい設定値は`README.md`の「step1：元の設定を残し、新しい送信設定を作る」にあります。
+新設保存先の保持期間は、Log Analytics全体が90日、Event・Syslogが合計1,095日です。ストレージは最終更新から1,095日を超えたappendBlobを削除します。再利用した保存先には、これらの新設時の値を要求しません。詳しい設定値は[移行手順](README.md)にあります。
 
 NGがあれば、次のコマンドで対象ID・理由・期待する値を確認します。
 

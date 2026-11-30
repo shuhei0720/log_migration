@@ -1,6 +1,6 @@
 # 2サブスクリプションで実行する手順
 
-上から順に実行し、`INTEGRATION_TEST_CASES.md`の判定欄へ結果を記入します。テスト用リソースは1回作り、2回の移行に使います。最後は元の設定へ戻します。
+上から順に実行し、[テストケース](INTEGRATION_TEST_CASES.md)の判定欄へ結果を記入します。テスト用リソースは1回作り、2回の移行に使います。最後は元の設定へ戻します。
 
 ## 1. 入力を用意する
 
@@ -28,11 +28,11 @@ az login
 if ($LASTEXITCODE -ne 0) { throw 'Azureへログインできませんでした。' }
 ```
 
-`migration/common.ps1`の先頭の6変数に、自社の移行元・環境・旧DCR・ポリシーを指定します。
+`migration/common.ps1`の[6変数](../migration/README.md#commonps1に移行元と環境を指定する)に、自社の移行元・環境・旧DCR・ポリシーを指定します。
 
 `resource_types_fixture.ps1`先頭の`$SubscriptionIds`と`$ExistingVnetIds`にも、上のIDを同じ順で転記します。`$Locations`は、A-R1をVNet1、B-R2をVNet2の地域に合わせます。A-R3・B-R4も、サービスを作れる既存VNetの地域にまとめられます。
 
-両VNetにProtectSubnet・PrivateSubnet・ApplicationGatewaySubnet・VNetIntegrationSubnet・AzureFirewallSubnetの5サブネットが必要です。この構成ではASE・Container Apps用の委任は不要です。作成前に、旧DCR2本、既存のポリシー適用除外、VNetのサブネット設定を、画面またはAPIのJSONで保存します。
+両VNetに[指定の5サブネット](README.md#1-作成先を指定する)が必要です。この構成ではASE・Container Apps用の委任は不要です。作成前に、旧DCR2本、既存のポリシー適用除外、VNetのサブネット設定を、画面またはAPIのJSONで保存します。
 
 ## 2. テスト用リソースを1回作る
 
@@ -90,7 +90,7 @@ $ledger = Get-Content $ledgerPath -Raw | ConvertFrom-Json
 $ledger.scopes | Group-Object actualStatus | Select-Object Name, Count
 ```
 
-Captureの結果（`README.md`の「4. 旧設定を確認して移行テストへ進む」）を確認します。旧設定がない種類は未検証と記録します。VM・VMSSの旧DCR関連付けは、Azure画面の「データ収集ルール」またはAPIのJSONで確認します。旧関連が0件のSubでは、新DCR・新関連を作らないことが正解です。
+[Captureの結果](README.md#4-旧設定を確認して移行テストへ進む)を確認します。旧設定がない種類は未検証と記録します。VM・VMSSの旧DCR関連付けは、Azure画面の「データ収集ルール」またはAPIのJSONで確認します。旧関連が0件のSubでは、新DCR・新関連を作らないことが正解です。
 
 ## 3. 作業フォルダを2つ用意する
 
@@ -128,7 +128,7 @@ $casePath = Join-Path $workRoot 'rb1'
 Import-Csv "$casePath/precheck_results.csv" | Format-Table
 ```
 
-[対象一覧](#check-targets)を表示して、`INTEGRATION_TEST_CASES.md`のT01を判定します。
+[対象一覧](#check-targets)を表示して、[T01](INTEGRATION_TEST_CASES.md#t01)を判定します。
 
 <a id="run-t02"></a>
 ### T02：複製する
@@ -139,7 +139,7 @@ Import-Csv "$casePath/precheck_results.csv" | Format-Table
 Import-Csv "$casePath/verify_results.csv" | Format-Table
 ```
 
-[旧設定の確認](#check-old)を実行し、`INTEGRATION_TEST_CASES.md`のT02を判定します。
+[旧設定の確認](#check-old)を実行し、[T02](INTEGRATION_TEST_CASES.md#t02)を判定します。
 
 <a id="run-t03"></a>
 ### T03：Sub1だけ戻す
@@ -148,7 +148,7 @@ Import-Csv "$casePath/verify_results.csv" | Format-Table
 & "$casePath/rollback.ps1" -SubscriptionIds $subscription1
 ```
 
-[旧設定の確認](#check-old)と[Azure設定の確認](#check-portal)を行い、`INTEGRATION_TEST_CASES.md`のT03を判定します。
+[旧設定の確認](#check-old)と[Azure設定の確認](#check-portal)を行い、[T03](INTEGRATION_TEST_CASES.md#t03)を判定します。
 
 <a id="run-t04"></a>
 ### T04：両Subを戻す
@@ -157,7 +157,7 @@ Import-Csv "$casePath/verify_results.csv" | Format-Table
 & "$casePath/rollback.ps1"
 ```
 
-同じ確認を行い、`INTEGRATION_TEST_CASES.md`のT04を判定します。rb1用の保存先とテスト用リソースは、最後の片付けまで残します。次のn01は別名の保存先を使います。
+同じ確認を行い、[T04](INTEGRATION_TEST_CASES.md#t04)を判定します。rb1用の保存先とテスト用リソースは、最後の片付けまで残します。次のn01は別名の保存先を使います。
 
 <a id="run-t05"></a>
 ### T05：正常移行する
@@ -168,7 +168,7 @@ $casePath = Join-Path $workRoot 'n01'
 Import-Csv "$casePath/precheck_results.csv" | Format-Table
 ```
 
-[対象一覧](#check-targets)を表示し、`INTEGRATION_TEST_CASES.md`のT05の事前確認を判定します。
+[対象一覧](#check-targets)を表示し、[T05の事前確認](INTEGRATION_TEST_CASES.md#t05-precheck)を判定します。
 
 ```powershell
 & "$casePath/step1_copy.ps1"
@@ -176,7 +176,7 @@ Import-Csv "$casePath/precheck_results.csv" | Format-Table
 Import-Csv "$casePath/verify_results.csv" | Format-Table
 ```
 
-[旧設定の確認](#check-old)を実行し、`INTEGRATION_TEST_CASES.md`のT05の削除前を判定してから削除します。
+[旧設定の確認](#check-old)を実行し、[T05の削除前](INTEGRATION_TEST_CASES.md#t05-before)を判定してから削除します。
 
 ```powershell
 & "$casePath/step3_delete.ps1"
@@ -184,7 +184,7 @@ Import-Csv "$casePath/verify_results.csv" | Format-Table
 Import-Csv "$casePath/final_check_results.csv" | Format-Table
 ```
 
-最終確認のCSVと[Azure設定の確認](#check-portal)で、`INTEGRATION_TEST_CASES.md`のT05の移行後を判定します。
+最終確認のCSVと[Azure設定の確認](#check-portal)で、[T05の移行後](INTEGRATION_TEST_CASES.md#t05-after)を判定します。
 
 <a id="run-t06"></a>
 ### T06：削除した旧設定を戻す
@@ -193,7 +193,7 @@ Import-Csv "$casePath/final_check_results.csv" | Format-Table
 & "$casePath/rollback.ps1"
 ```
 
-[旧設定の確認](#check-old)と[Azure設定の確認](#check-portal)を行い、`INTEGRATION_TEST_CASES.md`のT06を判定します。切り戻し後はstep2・step4を実行しません。
+[旧設定の確認](#check-old)と[Azure設定の確認](#check-portal)を行い、[T06](INTEGRATION_TEST_CASES.md#t06)を判定します。切り戻し後はstep2・step4を実行しません。
 
 ## 5. 確認に使う操作
 

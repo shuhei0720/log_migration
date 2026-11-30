@@ -1,6 +1,6 @@
 # 管理グループから移行用CSVを作る
 
-`create_targets.ps1`は、指定した環境の管理グループ配下を調べ、その環境の移行用CSVを作ります。AzureへはGETだけを送り、リソースや設定は変更しません。
+[create_targets.ps1](create_targets.ps1)は、指定した環境の管理グループ配下を調べ、その環境の移行用CSVを作ります。AzureへはGETだけを送り、リソースや設定は変更しません。
 
 ## 実行する
 
@@ -50,8 +50,8 @@ pwsh.exe -NoProfile -File .\tools\create_targets.ps1 -Environment dev
 Copy-Item .\migration\generated\targets-prod.csv .\migration\targets.csv
 ```
 
-続いて`common.ps1`の環境・移行元を指定し、`migration/README.md`の手順に沿って事前確認します。保存先名が使用済みかどうかは、移行側の事前確認で調べます。このCSV作成スクリプトは、移行処理を開始しません。
+続いて`common.ps1`の環境・移行元を指定し、[移行手順](../migration/README.md)に沿って事前確認します。保存先名が使用済みかどうかは、移行側の事前確認で調べます。このCSV作成スクリプトは、移行処理を開始しません。
 
 ## 移行先へ設定する値
 
-ストレージの地域・保持期間・アクセス制御と、Log Analyticsの設定値は、`migration/README.md`の「step1：元の設定を残し、新しい送信設定を作る」に記載しています。CSV作成スクリプトは名前と送信先の指定を作り、Azureの設定は変更しません。
+ストレージの地域・保持期間・アクセス制御と、Log Analyticsの設定値は、[移行スクリプトの使い方](../migration/README.md#step1元の設定を残し新しい送信設定を作る)を参照してください。CSV作成スクリプトは名前と送信先の指定を作り、Azureの設定は変更しません。
