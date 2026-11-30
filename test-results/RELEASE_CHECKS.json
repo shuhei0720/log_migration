@@ -1,9 +1,9 @@
 {
-  "StatusMeaning": "冒頭のStatus・LatestVerificationStatus・FinalVerificationなどは以前の実行時点の履歴。11月29日の起動時停止修正はStartupVerification20261129、同日の切り戻し修正はRollbackVerification20261129、11月28日の2Sub実機結果はLatestIntegrationVerification20261128を参照する。現行コードでの4Sub実機総合試験は未完了。過去のPASS・件数・費用を合算しない。",
-  "LatestVerificationStatus": "TWO_SUB_FUNCTIONAL_PASS_PHYSICAL_AND_ORIGINAL_STRUCTURE_RESTORED_27_OF_28_PROVIDERS_RESTORED_ONE_NETWORK_PENDING_COST_PARTIAL",
-  "Status": "PASS",
-  "RecordedAt": "2026-11-28T12:39:51.867330+00:00",
-  "Scope": "reading-versionをmigrationへ昇格した出荷構成の確認。Azureへの通信は試験用の応答に置き換えている。",
+  "StatusMeaning": "最新結果はLatestIntegrationVerification20261129。機能・配布手順・全1545原票回収は成功。11月30日の後片付け・元状態確認・最終費用は進行中で、作業全体の完了ではない。FinalVerificationなど以前のノードは履歴として保持し、件数・費用・利用登録の保留状態を現在へ読み替えない。",
+  "LatestVerificationStatus": "FUNCTIONAL_VERIFICATION_PASS_CLEANUP_AND_FINAL_COST_IN_PROGRESS",
+  "Status": "FUNCTIONAL_VERIFICATION_PASS_CLEANUP_AND_FINAL_COST_IN_PROGRESS",
+  "RecordedAt": "2026-11-30T00:29:22.684888+00:00",
+  "Scope": "2026-11-29 Windows PowerShell7.5.4: four-subscription main migration and two-subscription public procedure. Raw recovery completed2026-11-30; cleanup/final billing still pending.",
   "MigrationReplay": {
     "Result": "PASS",
     "Cases": [
@@ -5758,26 +5758,27 @@
     "tools/create_targets.ps1": "3f6808c99f1d4d1f23b7ded5dc278eef5da7920414d679ebb822022e74596cca"
   },
   "CurrentRuntimeCodeHashMeaning": "現在公開している実ファイルのSHA。起動時停止修正前の12件はCurrentRuntimeCodeHashesBeforeStartupFix20261129へ保持した。実機のcommon.ps1は承認済み入力変数だけを置き換えた別SHAとして実行証拠に残す。実機試験の完了状況とは区別する。",
-  "DocumentsHistoryMeaning": "Documentsの84リンク等は以前の検証票の履歴。現在の最終静的確認はLatestStaticVerificationへ別記する。",
+  "DocumentsHistoryMeaning": "REPORT/MIGRATION_CASES contain the current11/29 campaign. Previous report and case text is preserved with dates in archive/test-results/HISTORY.md; historical JSON nodes are unchanged. Historical pending provider states are not current failures.",
   "PreviousStaticVerificationBeforeRollbackFix20261129": {
     "Status": "PENDING_ROOT_FINAL_STATIC_EVIDENCE",
     "Old84LinksNotClaimedAsCurrent": true
   },
   "LatestStaticVerification": {
-    "Status": "STATIC_CHECKS_PASS_NOT_FINAL_RELEASE_APPROVAL",
-    "SourceCommit": "67cc744c4cb22736ff79d73323e72fa97dc5b59c",
-    "ReviewedDateUtc": "2026-11-29",
-    "LocalMarkdownLinks": 155,
-    "BrokenPathHeadingOrPowerShellLineLinks": 0,
-    "InvalidCodeLearningLineRanges": 0,
-    "ParsedRepositoryJsonFiles": 10,
-    "JsonParseErrors": 0,
-    "CurrentRuntimeCodeHashesReference": "CurrentRuntimeCodeHashes",
+    "Status": "PASS_CURRENT_RESULT_DOCS_SOURCE_HASHES_NOT_OVERALL_CLEANUP_APPROVAL",
+    "ReviewedAtUtc": "2026-11-30T00:33:27.336880+00:00",
+    "SourceHeadBeforeDocsCommit": "d65666a0817be97654258edfbe1454b31bdb9fa0",
+    "UncommittedResultDocsReviewed": true,
     "CurrentRuntimeCodeHashesMatchedActualFiles": 12,
-    "RollbackSha256": "629f2f7a5ea1e5f70714c7569c689c5e3c38f26828a4eb58a4d8e5741f4deece",
+    "LocalMarkdownLinks": 122,
+    "LearningRanges": 33,
+    "BrokenLinksOrRanges": 0,
+    "ParsedCurrentJsonFiles": 9,
+    "JsonErrors": 0,
+    "CurrentIntegrationTemplateRows": 81,
+    "ProductionChecklistRows": 8,
     "AzureRequests": 0,
-    "Old84LinksNotClaimedAsCurrent": true,
-    "OverallFinalComplete": false
+    "PrivateReceiptSha256": "e10995a8f005215ebde6ef042f2ae6f4b0bf0878a195453e70512d89b0d716e4",
+    "CleanupAndFinalCostStillInProgress": true
   },
   "PreviousLatestVerificationStatus": "FUNCTIONAL_TESTS_AND_BASELINE_PASS_ONE_PROVIDER_PENDING",
   "LatestIntegrationVerification20261128": {
@@ -6101,7 +6102,7 @@
     "PreviousCostQueryUtc": "2026-11-28T04:59:19Z"
   },
   "RollbackVerification20261129": {
-    "Status": "LOCAL_TESTS_PASS_REAL_INTEGRATION_IN_PROGRESS",
+    "Status": "LOCAL_AND_CURRENT_WINDOWS_AZURE_FUNCTIONAL_PASS_CLEANUP_PENDING",
     "SourceCommit": "67cc744c4cb22736ff79d73323e72fa97dc5b59c",
     "CanonicalChanged": [
       "migration/rollback.ps1"
@@ -6136,8 +6137,10 @@
       }
     },
     "FourSubscriptionAzureIntegration": {
-      "Status": "IN_PROGRESS",
-      "CurrentFixedSourcePassNotClaimed": true
+      "Status": "PASS",
+      "CurrentRuntimeCommit": "7fff8eda843790a7b464304bc7a134f6758d5d3a",
+      "Reference": "LatestIntegrationVerification20261129",
+      "CurrentSourcePassed": true
     },
     "OverallFinalComplete": false
   },
@@ -6157,7 +6160,7 @@
     "tools/create_targets.ps1": "3f6808c99f1d4d1f23b7ded5dc278eef5da7920414d679ebb822022e74596cca"
   },
   "StartupVerification20261129": {
-    "Status": "LOCAL_TESTS_PASS_WINDOWS_AND_FOUR_SUB_INTEGRATION_PENDING",
+    "Status": "LOCAL_AND_CURRENT_WINDOWS_AZURE_FUNCTIONAL_PASS_CLEANUP_PENDING",
     "RecordedAtUtc": "2026-11-29T08:34:34.651732+00:00",
     "SourceCommit": "7fff8eda843790a7b464304bc7a134f6758d5d3a",
     "Approval": "いいよ、冒頭のやつ",
@@ -6209,16 +6212,28 @@
       "PrivateReceiptSha256": "d2a03f211b48099eb47208f1fcd7247f56e57c9ab8727e80a0d7b9e95660bc50"
     },
     "WindowsStartupFive": {
-      "Status": "PENDING"
+      "Status": "PASS_EXPECTED_REJECTIONS",
+      "IsWindows": true,
+      "Runtime": "7.5.4",
+      "Cases": 5,
+      "ExternalRequests": 0,
+      "CurrentSevenHashesMatched": true,
+      "Evidence": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/windows/n01-full-recovered01/raw/runs/bootstrap/V4_SOURCE_STARTUP_FIVE.json",
+        "Sha256": "b2fcdf4260fadbfd0ef787dfcc8c58809f628ed063f153d1039089878bd545c2"
+      }
     },
     "FourSubscriptionAzureIntegration": {
-      "Status": "IN_PROGRESS",
-      "CurrentFixedSourcePassNotClaimed": true
+      "Status": "PASS",
+      "CurrentRuntimeCommit": "7fff8eda843790a7b464304bc7a134f6758d5d3a",
+      "Reference": "LatestIntegrationVerification20261129",
+      "CurrentSourcePassed": true
     },
-    "OverallFinalComplete": false
+    "OverallFinalComplete": false,
+    "DocumentChecksMeaning": "起動時停止修正の検証時点の記録。現在の資料・リンク・JSON件数はLatestStaticVerificationを参照する。"
   },
   "FixtureVmssSizeOptionCheck20261129": {
-    "Status": "PASS_LOCAL_API0_LIVE_DEPLOYMENT_PENDING",
+    "Status": "PASS_API0_AND_ACTUAL_PUBLIC18_PLAN_DEPLOY_CAPTURE_OWNERSHIP",
     "Scope": "テスト用のVMSSサイズを指定可能にした。移行スクリプト7本とARMテンプレートは変更なし。",
     "Reason": "西日本で既定のStandard_D2s_v4を利用できないサブスクリプションがあり、利用可能なサイズを指定する必要があった。",
     "ScriptSha256": "4c10a7b4a93834fe199fd3ec671466a3a3bd683c18dee2173a20002f8abbfc90",
@@ -6239,6 +6254,752 @@
       "PrivatePath": "/tmp/log-migration-final4-20261129/tomorrow-readiness/vmss-size-option-fix-01/FINAL_FIX_VERIFICATION_RECEIPT.json",
       "Sha256": "5577fe5df37dbec22a6569cc17b61fb3ffea776dda0df1b84db0ff883c31a607"
     },
-    "LiveDeploymentExecuted": false
+    "LiveDeploymentExecuted": true,
+    "ActualDeployment": {
+      "Result": "PASS",
+      "OwnedResourceGets": 18,
+      "Evidence": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual18-owner-capability-01/RESULT.json",
+        "Sha256": "be51a82050ee91ad58fea23865c4de977d3044a68a5f156c7971b9b91b26125b"
+      }
+    },
+    "MigrationSevenChanged": false
+  },
+  "HistoricalHeaderBeforeFinal20261130": {
+    "StatusMeaning": "冒頭のStatus・LatestVerificationStatus・FinalVerificationなどは以前の実行時点の履歴。11月29日の起動時停止修正はStartupVerification20261129、同日の切り戻し修正はRollbackVerification20261129、11月28日の2Sub実機結果はLatestIntegrationVerification20261128を参照する。現行コードでの4Sub実機総合試験は未完了。過去のPASS・件数・費用を合算しない。",
+    "LatestVerificationStatus": "TWO_SUB_FUNCTIONAL_PASS_PHYSICAL_AND_ORIGINAL_STRUCTURE_RESTORED_27_OF_28_PROVIDERS_RESTORED_ONE_NETWORK_PENDING_COST_PARTIAL",
+    "Status": "PASS",
+    "RecordedAt": "2026-11-28T12:39:51.867330+00:00",
+    "Scope": "reading-versionをmigrationへ昇格した出荷構成の確認。Azureへの通信は試験用の応答に置き換えている。"
+  },
+  "LatestIntegrationVerification20261129": {
+    "Status": "FUNCTIONAL_PUBLIC_PROCEDURE_AND_ALL_ORIGINALS_PASS_CLEANUP_FINAL_COST_PENDING",
+    "TestDateUtc": "2026-11-29",
+    "EvidenceRecoveryDateUtc": "2026-11-30",
+    "Runtime": "Windows / PowerShell7.5.4",
+    "MigrationSourceCommit": "7fff8eda843790a7b464304bc7a134f6758d5d3a",
+    "MigrationSevenUnchangedDuringActualRuns": true,
+    "CurrentRuntimeCodeHashesReference": "CurrentRuntimeCodeHashes",
+    "MainNormal": {
+      "Result": "PASS",
+      "Subscriptions": 4,
+      "OldKinds": {
+        "Diagnostic": 272,
+        "Association": 12
+      },
+      "OldTotal": 284,
+      "NewKinds": {
+        "Diagnostic": 278,
+        "Association": 6,
+        "Dcr": 2,
+        "Exemption": 12
+      },
+      "NewRecordTotal": 298,
+      "DestinationsByKind": {
+        "Group": 4,
+        "Workspace": 4,
+        "Storage": 8
+      },
+      "DestinationRecordTotal": 16,
+      "Step4Rows": 598,
+      "AllStep4RowsOk": true,
+      "PhaseTimings": [
+        {
+          "Phase": "Precheck",
+          "Seconds": 93.4600723,
+          "Writes": 0,
+          "RegistrationWrites": 0
+        },
+        {
+          "Phase": "Copy",
+          "Seconds": 389.6154589,
+          "Writes": 297,
+          "RegistrationWrites": 0
+        },
+        {
+          "Phase": "Verify",
+          "Seconds": 218.8507481,
+          "Writes": 0,
+          "RegistrationWrites": 0
+        },
+        {
+          "Phase": "Delete",
+          "Seconds": 1219.7833409,
+          "Writes": 284,
+          "RegistrationWrites": 0
+        },
+        {
+          "Phase": "FinalCheck",
+          "Seconds": 534.5504299,
+          "Writes": 0,
+          "RegistrationWrites": 0
+        }
+      ],
+      "TimingSource": "Each public child process summary.seconds; excludes fixture, independent readers, evidence recovery and inter-stage waits.",
+      "Copied": {
+        "Outside": 9,
+        "OldSettings": 284,
+        "Records": 4,
+        "Reuse": 7,
+        "OldPresent": 284,
+        "Failures": 0,
+        "Gets": 611,
+        "Result": "PASS",
+        "Assertions": 3491
+      },
+      "Deleted": {
+        "Outside": 9,
+        "OldSettings": 284,
+        "Records": 4,
+        "Reuse": 7,
+        "Failures": 0,
+        "Gets": 611,
+        "OldAbsent": 284,
+        "Result": "PASS",
+        "Assertions": 3491
+      },
+      "FinalRollback": {
+        "Result": "PASS",
+        "OldRestored": 284,
+        "OutsidePreserved": 9,
+        "ReusedRecordsPreserved": 7,
+        "Gets": 611,
+        "Assertions": 2657,
+        "Failures": 0
+      }
+    },
+    "ActualKindsAreFromFourOriginalRecordsNotWrites": true,
+    "Coverage": {
+      "RequestedTypes": 56,
+      "PositiveRequestedTypes": 44,
+      "UnsupportedRequestedTypes": [
+        "microsoft.network/dnszones",
+        "microsoft.network/privatednszones"
+      ],
+      "UnsupportedRequestedCount": 2,
+      "OmittedRequestedTypes": [
+        {
+          "Type": "microsoft.codesigning/codesigningaccounts",
+          "Reason": "全月料金・有料オファーの利用条件を未確認"
+        },
+        {
+          "Type": "microsoft.databricks/workspaces",
+          "Reason": "今回の作成対象から除外"
+        },
+        {
+          "Type": "microsoft.web/hostingenvironments",
+          "Reason": "今回の再試験対象外"
+        },
+        {
+          "Type": "microsoft.network/expressroutecircuits",
+          "Reason": "回線契約・料金・撤去条件を未確認"
+        },
+        {
+          "Type": "microsoft.cache/redis",
+          "Reason": "今回の作成対象から除外"
+        },
+        {
+          "Type": "microsoft.containerservice/managedclusters",
+          "Reason": "今回の低料金構成では選択せず"
+        },
+        {
+          "Type": "microsoft.bing/accounts",
+          "Reason": "退役により新規検証せず"
+        },
+        {
+          "Type": "microsoft.network/applicationgateways",
+          "Reason": "今回の低料金構成では選択せず"
+        },
+        {
+          "Type": "microsoft.network/azurefirewalls",
+          "Reason": "今回の低料金構成では選択せず"
+        },
+        {
+          "Type": "microsoft.kusto/clusters",
+          "Reason": "今回の低料金構成では選択せず"
+        }
+      ],
+      "OmittedCount": 10,
+      "AdditionalPositiveChildTypes": [
+        "microsoft.cache/redisenterprise/databases",
+        "microsoft.storage/storageaccounts/blobservices",
+        "microsoft.storage/storageaccounts/fileservices",
+        "microsoft.storage/storageaccounts/queueservices",
+        "microsoft.storage/storageaccounts/tableservices"
+      ],
+      "AdditionalChildCount": 5,
+      "AllPositiveExactTypes": 49,
+      "OldDiagnosticTypeCounts": {
+        "microsoft.apimanagement/service": 1,
+        "microsoft.app/containerapps": 1,
+        "microsoft.app/jobs": 1,
+        "microsoft.app/managedenvironments": 1,
+        "microsoft.app/sessionpools": 1,
+        "microsoft.automation/automationaccounts": 1,
+        "microsoft.botservice/botservices": 1,
+        "microsoft.cache/redisenterprise": 1,
+        "microsoft.cache/redisenterprise/databases": 1,
+        "microsoft.cognitiveservices/accounts": 1,
+        "microsoft.cognitiveservices/accounts/projects": 1,
+        "microsoft.communication/communicationservices": 1,
+        "microsoft.compute/disks": 1,
+        "microsoft.compute/virtualmachines": 3,
+        "microsoft.compute/virtualmachinescalesets": 3,
+        "microsoft.containerregistry/registries": 1,
+        "microsoft.dbforpostgresql/flexibleservers": 1,
+        "microsoft.documentdb/databaseaccounts": 1,
+        "microsoft.eventgrid/systemtopics": 1,
+        "microsoft.insights/components": 1,
+        "microsoft.insights/datacollectionrules": 1,
+        "microsoft.keyvault/vaults": 1,
+        "microsoft.logic/workflows": 1,
+        "microsoft.machinelearningservices/workspaces": 1,
+        "microsoft.monitor/accounts": 1,
+        "microsoft.network/dnsresolverpolicies": 1,
+        "microsoft.network/loadbalancers": 1,
+        "microsoft.network/natgateways": 1,
+        "microsoft.network/networkinterfaces": 3,
+        "microsoft.network/networksecuritygroups": 202,
+        "microsoft.network/privateendpoints": 1,
+        "microsoft.network/publicipaddresses": 1,
+        "microsoft.network/virtualnetworks": 4,
+        "microsoft.operationalinsights/workspaces": 2,
+        "microsoft.recoveryservices/vaults": 1,
+        "microsoft.relay/namespaces": 1,
+        "microsoft.search/searchservices": 1,
+        "microsoft.servicebus/namespaces": 1,
+        "microsoft.sql/servers": 1,
+        "microsoft.sql/servers/databases": 2,
+        "microsoft.storage/storageaccounts": 4,
+        "microsoft.storage/storageaccounts/blobservices": 3,
+        "microsoft.storage/storageaccounts/fileservices": 3,
+        "microsoft.storage/storageaccounts/queueservices": 2,
+        "microsoft.storage/storageaccounts/tableservices": 2,
+        "microsoft.web/connections": 1,
+        "microsoft.web/serverfarms": 1,
+        "microsoft.web/sites": 2,
+        "microsoft.web/sites/slots": 2
+      },
+      "HistoricalTypeResultsNotAdded": true,
+      "RealLogArrivalTested": false,
+      "SubscriptionActivityLogTested": false
+    },
+    "PublicTwoSubscriptionProcedure": {
+      "Result": "PASS_SELECTED_PROFILE_ALL81_AND_PRODUCTION8",
+      "SourceCalls": 11,
+      "GuideInvocations": 8,
+      "IndependentReaders": 10,
+      "CaseRows": 81,
+      "ProductionRows": 8,
+      "SelectedProfileUnresolvedRows": 0,
+      "UnselectedBranchesNotCountedAsExecutedInThisRun": true,
+      "NewResourcesOwnedAndReadBack": 18,
+      "OldTotal": 196,
+      "OldKindCounts": {
+        "Diagnostic": 176,
+        "Association": 20
+      },
+      "OldCountOrigin": {
+        "ExistingMainSameTwoSubs": 167,
+        "AcceptedSeed": 29
+      },
+      "NewTotal": 198,
+      "NewKindCounts": {
+        "Diagnostic": 180,
+        "Association": 10,
+        "Dcr": 2,
+        "Exemption": 6
+      },
+      "Rb1DestinationEntries": 24,
+      "N01DestinationEntries": 16,
+      "Rb1VerifyRows": 222,
+      "N01VerifyRows": 214,
+      "N01Step4Rows": 410,
+      "AllResultCsvRowsOk": true,
+      "GuideDisplayChecks": "8 displays, each196 exact old target IDs",
+      "SourceTimings": [
+        {
+          "Script": "precheck.ps1",
+          "Step": "T01.precheck",
+          "Seconds": 56.3414671,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 0,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "FAE7FCBAD585B8D35A3BFC1FD145E52E927CFD8C628C5D6530F6B4E45D610110",
+          "ChildPid": 84804
+        },
+        {
+          "Script": "step1_copy.ps1",
+          "Step": "T02.copy",
+          "Seconds": 433.6157377,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 218,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "C2B0A2E987282A73C3F00A4C53FA28205FD83A8B3535D8CE36F784C03C59B1BE",
+          "ChildPid": 81160
+        },
+        {
+          "Script": "step2_verify.ps1",
+          "Step": "T02.verify",
+          "Seconds": 145.1899954,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 0,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "B6FC055C54EF6F254DC5729A15F5636C4858C5712A7EF0C4CD5777ADB138377E",
+          "ChildPid": 83844
+        },
+        {
+          "Script": "rollback.ps1",
+          "Step": "T03.rollback-A",
+          "Seconds": 564.2748464,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 118,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "82AB878D9121DF2BEA0D923B28F79181C7C2F59047E5A02FE070D6D54023AB51",
+          "ChildPid": 84648
+        },
+        {
+          "Script": "rollback.ps1",
+          "Step": "T04.rollback-all",
+          "Seconds": 577.9531945,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 78,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "5B95203238091CD1C4CFEA3AA1A5CA544B5D5002880613F4759C6861E8552F16",
+          "ChildPid": 73832
+        },
+        {
+          "Script": "precheck.ps1",
+          "Step": "T05.precheck",
+          "Seconds": 52.9020274,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 0,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "4E026F84545EEAE5E2E991E4465C8E26E88BAE7550563A602AF1C646D42FFA86",
+          "ChildPid": 84840
+        },
+        {
+          "Script": "step1_copy.ps1",
+          "Step": "T05.copy",
+          "Seconds": 361.5514191,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 212,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "F44E3DD3EDD1E83740F8BE815136010E47D888D16D2E36C0635797E51EDF4240",
+          "ChildPid": 81160
+        },
+        {
+          "Script": "step2_verify.ps1",
+          "Step": "T05.verify",
+          "Seconds": 144.4789304,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 0,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "635B896F8E627E83C066FB91B3F7C74C51E5592CC4B150BA95261BB6D4E9FF0A",
+          "ChildPid": 86072
+        },
+        {
+          "Script": "step3_delete.ps1",
+          "Step": "T05.delete",
+          "Seconds": 787.6351855,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 196,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "4456484BF0CC34D1980DF8DFC351F8EBA08020447813702E908E70AD387B15FD",
+          "ChildPid": 80684
+        },
+        {
+          "Script": "step4_final_check.ps1",
+          "Step": "T05.step4",
+          "Seconds": 217.640907,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 0,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "4DAB706B97CE10044638D3805668365734AEF23DF730A6017AA051E88537EA37",
+          "ChildPid": 83080
+        },
+        {
+          "Script": "rollback.ps1",
+          "Step": "T06.rollback-all",
+          "Seconds": 2060.6549875,
+          "SourceAndCsvUnchanged": true,
+          "ExitCode": 0,
+          "Writes": 392,
+          "OutsideScopeWrites": 0,
+          "TraceSha256": "B42FF0381B5E8D7432196C0999DC0A524198C97FD355098CC5D2E08748674AC5",
+          "ChildPid": 84280
+        }
+      ],
+      "MainAfter": {
+        "Result": "PASS",
+        "OldSettings": 284,
+        "Outside": 9,
+        "Reuse": 7,
+        "Gets": 300,
+        "Assertions": 601,
+        "Failures": 0
+      },
+      "VnetConfigurationPreserved": "address spaces/subnets/delegations/NSG/route settings preserved; operational NIC/PE references are recorded separately, not full-raw equality",
+      "MappingReferences": {
+        "IntegrationMapping": {
+          "Path": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual-81-8-mapping-01/INTEGRATION_81_ROW_MAPPING.json",
+          "Sha256": "8353737d0da8bf5a840c7d8df43cb7819a2c33ae7e549e3249be484f5210a848",
+          "Rows": 81
+        },
+        "ProductionMapping": {
+          "Path": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual-81-8-mapping-01/PRODUCTION_POSTCHECK_8_ROW_MAPPING.json",
+          "Sha256": "add000fdb4cbcf5a2036729325d2eabee14adee6806d35b982e65c74d6e03725",
+          "Rows": 8
+        },
+        "DestinationBodyProof": {
+          "Path": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual-81-8-mapping-01/DESTINATION22_BOTH_CASES_API_BODY_PROOF.json",
+          "Sha256": "3ff201633b917139cdac936e6a84fd931387118980b315769ba59f50c1a881b1",
+          "Rows": 44
+        },
+        "Guide8DisplayProof": {
+          "Path": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual-81-8-mapping-01/GUIDE8_ACTUAL_DISPLAY_PROOF.json",
+          "Sha256": "3c404d1d3933adf66543d1dfc7521e818e6ee58e195b0ef9e06b98d3a1a5d23a"
+        },
+        "OldOnlyAndT04TraceProof": {
+          "Path": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual-81-8-mapping-01/OLDONLY_T04_TRACE_REVIEW.json",
+          "Sha256": "ced511cd7988895dc09650625aa74fa3ee19b4bc1d0077b73891cc67bb3afcc4"
+        }
+      },
+      "DestinationChecks": {
+        "RowsPerCase": 22,
+        "Cases": 2,
+        "RowExecutions": 44
+      }
+    },
+    "RawRecovery": {
+      "Result": "PASS_ALL1545_ORIGINALS",
+      "UniqueOriginals": 1545,
+      "Bytes": 158945759,
+      "Archives": [
+        {
+          "Label": "base1536",
+          "ZipSha256": "2762ba0f21b649a0680ec7de631dbc78fb523d44f8df07b6f69497e28dbd9025",
+          "IndexedFiles": 1536
+        },
+        {
+          "Label": "guide8",
+          "ZipSha256": "512a5245798aa875651a555ff8351834768812bd1e21bf5208bfaf1de48eeceb",
+          "IndexedFiles": 8
+        },
+        {
+          "Label": "public5",
+          "ZipSha256": "91ac3805cebfb0134ce30b6af1b704ff86ccded1e3646da4d1b3a0634b2bcfd4",
+          "IndexedFiles": 5
+        }
+      ],
+      "DuplicateIdenticalFiles": 4,
+      "AllCrcOriginalExportExtractedBytesAndHashesEqual": true,
+      "Base1536ArchiveAndCollectorUnchanged": true,
+      "SourceCallsDuringSupplementRecovery": 0,
+      "Explanation": "base1536 + guide8 + public5 - four byte-identical duplicates =1545 originals"
+    },
+    "Cleanup": {
+      "Status": "IN_PROGRESS_FINAL_BASELINE_NOT_YET_CLOSED",
+      "AllCleanupComplete": false,
+      "OriginalRolesToPreserve": 6,
+      "OriginalRootPoliciesToPreserve": 3,
+      "OriginalDeletedWorkspacesToPreserve": 3,
+      "OriginallyRegisteredProviderStatesToPreserve": 88,
+      "OnlyProvenOriginallyNotRegisteredAreUnregistered": true,
+      "OriginallyUnregisteringBNetworkComputeRemainRegistered": true,
+      "NewSubscriptionDRemainsEnabledAndEmpty": true,
+      "CompletionEvidence": null
+    },
+    "Cost": {
+      "Status": "FINAL_QUERY_AND_REFLECTION_IN_PROGRESS",
+      "Scope": "Current campaign usage2026-11-29T00:00UTC through2026-11-30 final query time",
+      "PlanningTargetJPY": 2000,
+      "PlanningTargetIsNotHardCap": true,
+      "HistoricalPartialSnapshot": {
+        "ReflectedJPY": 604.61517,
+        "Pretax": true,
+        "IsFinal": false,
+        "SnapshotUtcMinute": "2026-11-29T20:16Z"
+      },
+      "FinalReflectedAmountJPY": null,
+      "FinalQueryUtc": null,
+      "LagNote": "Azure billing data can lag; reflected amount is not the final invoice. Prior campaigns are not added.",
+      "CompletionEvidence": null
+    },
+    "Evidence": {
+      "WindowsStartupFive": {
+        "ObservedResult": "PASS",
+        "PrivatePath": "windows/n01-full-recovered01/raw/runs/bootstrap/V4_SOURCE_STARTUP_FIVE.json",
+        "Sha256": "b2fcdf4260fadbfd0ef787dfcc8c58809f628ed063f153d1039089878bd545c2"
+      },
+      "R01FiveSlots": {
+        "ObservedResult": "PASS_EXPECTED_REJECTIONS_AND_OTHER_SUB_CONTINUATION",
+        "PrivatePath": "windows/r00-r01-precheck-execution/ROOT_INDEPENDENT_CSV_SUMMARY_REVIEW.json",
+        "Sha256": "e871d6cef55423a00b45ee986acdd023b6cfd974f8ddf63328469f9861437feb"
+      },
+      "R01FourSlots": {
+        "ObservedResult": "PASS_QUOTA_FOUR_ACCEPTED_ONLY_OTHER_SUB_NAME_REJECTED",
+        "PrivatePath": "windows/r01-precheck4-execution/ROOT_INDEPENDENT_CSV_SUMMARY_REVIEW.json",
+        "Sha256": "6e38e4146c92d396ea03cac224662b12f5ffe19da1efa79274bd458c028d0dc0"
+      },
+      "R03": {
+        "ObservedResult": "PASS_R03_EXPECTED_B_ONLY_FAILURE_AND_ACD_COPIED",
+        "PrivatePath": "windows/r03-copy-execution/R03_ROOT_CASE_CLOSURE.json",
+        "Sha256": "ccfd19a7fa16216d6b2605e763267afb44f6ba605f19decf61fcd035bb9df4f0"
+      },
+      "R04": {
+        "ObservedResult": "PASS_R04_ACTUAL_INTERRUPTION_PARTIAL_ROLLBACK_RESUME_AND_ALL4_COPIED",
+        "PrivatePath": "windows/r04-continuation-actual146-execution/R04_ROOT_CASE_CLOSURE.json",
+        "Sha256": "934a34b0754488530177ef2fd16e48acbef23c5905df875230727b8f82a1ce7d"
+      },
+      "R05": {
+        "ObservedResult": "PASS_ROOT_R05_COMPLETED_COPY_NO_WRITES_NO_RECORD_CHANGES",
+        "PrivatePath": "windows/r05-copy-noop-execution/ROOT_INDEPENDENT_CLOSURE.json",
+        "Sha256": "f9927ac7a027f58c173e1559d940351f74fecb95d5578a5ab5ba8e4adfbf50d0"
+      },
+      "R06": {
+        "ObservedResult": "PASS_R06_NEGATIVE_DELETE_GATE_AND_NORMAL_RECOVERY",
+        "PrivatePath": "windows/r06-restored-execution/ROOT_R06_CASE_CLOSURE.json",
+        "Sha256": "8e97562e11689709438a035df88aa3ad2e3795bad50c394e1da39a61cc6f000d"
+      },
+      "R07": {
+        "ObservedResult": "PASS_TERMINAL_AND_EMBEDDED_PROOFS",
+        "PrivatePath": "windows/r07-record-isolation-execution/ROOT_INDEPENDENT_R07_CLOSURE.json",
+        "Sha256": "b88ae6e7dd2a11f5be378d71cf2b5bb55567e8de3fa1d11212e3fc6ef3fa1788"
+      },
+      "NBeforeRecords": {
+        "ObservedResult": "ROOT_N_ORIGINAL_RECORDS_AND_BEFORE_CAPTURE_PASS",
+        "PrivatePath": "windows/n01-original-records-prefix01/ROOT_BEFORE_CAPTURE_CLOSURE.json",
+        "Sha256": "6808a06e109f8512bd3d7a4f06c9ad3dbdbd7bd9d4f9634f5d14c0d07966b59c"
+      },
+      "N02": {
+        "ObservedResult": "ROOT_N02_DELETE_INTERRUPT_DIRECT_ALL4_ROLLBACK_PASS",
+        "PrivatePath": "windows/n02-root-independent-closure/ROOT_N02_CASE_CLOSURE.json",
+        "Sha256": "f29280b072e1f676f52eb0d6ad604662d5226ede5190f6bd36a4da8a36b4375d"
+      },
+      "N03Partial": {
+        "ObservedResult": "PASS_EXPECTED_PARTIAL_DELETE_B_STOP_ACD_CONTINUE_INDEPENDENT_B4GET",
+        "PrivatePath": "windows/n03-delete-partial-execution/CASE_CLOSURE.json",
+        "Sha256": "23ae1086cbd23d2261f899b2a56bc71522a209fbcea452d57b477eb26d8ff910"
+      },
+      "FullNAfterCopy": {
+        "ObservedResult": "ROOT_ALL620_ORIGINAL_AND_EXPORTED_BYTES_SHA_PASS",
+        "PrivatePath": "windows/n01-full-recovered01/ROOT_INDEPENDENT_ALL620_REVIEW.json",
+        "Sha256": "0deae75b14bb1939f55757c69578cf7a0a572674be5ae491f6379e56492c9c33"
+      },
+      "N03Full": {
+        "ObservedResult": "PASS_N03_DELETE_RETRY_STEP4_ALL_DELETED229",
+        "PrivatePath": "windows/n03-delete-retry-execution/CASE_CLOSURE.json",
+        "Sha256": "51461be6b20d114f57e3d78ba82a87d9821ab521175488b2ad29d40ba08266a3"
+      },
+      "N04": {
+        "ObservedResult": "PASS_C_ROLLEDBACK_ABD_DELETED_FOUR_RECORDS_SAME",
+        "PrivatePath": "windows/n04-selected-C-execution/CASE_CLOSURE_AND_N05_READY.json",
+        "Sha256": "17bcee4349cbf27d9afcb53e46185ab491b576d78ae8654f9618a44849abfb67"
+      },
+      "N05Main": {
+        "ObservedResult": "PASS_EXPECTED_B_PREFLIGHT_ONLY_FAILURE_B0C0_ACD_ROLLEDBACK_PENDING_B4GET",
+        "PrivatePath": "windows/n05-rollback-preflight-execution/SOURCE_END_AND_N06_FLOW_READY.json",
+        "Sha256": "29dd950fbe15bf11756f56d05de7b2172916073cbac1b8fe8c53f387893507fc"
+      },
+      "N05ExactBRead": {
+        "ObservedResult": "PASS_N05_B_PREFLIGHT_READONLY_EXACT4",
+        "PrivatePath": "cases/n05-drift-actual/N05_B_PREFLIGHT_READONLY_01.json",
+        "Sha256": "450bdda084c27e4bd5f38f22b1f0cd7c2a508a6ed653e0ddd2dce025240f4dcc"
+      },
+      "N05DriftRestored": {
+        "ObservedResult": "PASS_N05_SAME_JOURNAL_DRIFT_RESTORED",
+        "PrivatePath": "cases/n05-drift-actual/N05_DRIFT_RESTORED_VERIFY_01.json",
+        "Sha256": "a0e6352c342b685c303d3a922b5b2fa8ce477c14a5702ffc8898f12b71327207"
+      },
+      "N06Partial": {
+        "ObservedResult": "PASS_EXPECTED_B_PARTIAL_OLD_RESTORE_PENDING_B4GET_UNLOCK",
+        "PrivatePath": "windows/n06-partial-B-execution/SOURCE_END_AND_RETRY_FLOW_READY.json",
+        "Sha256": "06e87ea8ca4da270b08bbb4622e901eb566167071d18e63ac2c6075345d7bfb9"
+      },
+      "N06Full": {
+        "ObservedResult": "PASS_N06_B_ONLY_RETRY_AND_ALL_ROLLEDBACK229",
+        "PrivatePath": "windows/n06-retry-B-execution/CASE_CLOSURE.json",
+        "Sha256": "4c615ac6f1ddde918642301af765465ca807e1f2bfc498ffae2cab62cc58a613"
+      },
+      "NBeforeFixtureRestored": {
+        "ObservedResult": "PASS_NBEFORE_FIXTURE_SAME_JOURNAL_RESTORED_RPOST25_ASSOC404",
+        "PrivatePath": "cases/n01-before-existing/NBEFORE_FIXTURE_RESTORED_RPOST_VERIFY_01.json",
+        "Sha256": "6cd224d282c21bf8e51a76f01e396964ee0eb0f7a47b5d87f04af587f571f7f9"
+      },
+      "SeedExpanded": {
+        "ObservedResult": "SEED_EXPAND_ACTUAL_284_WITH_WEB5_AND_REUSE_SKUS_DATA_DERIVATION_PASS",
+        "PrivatePath": "windows/f-clean-flow-payload01/SEED_EXPAND_CLOSURE.json",
+        "Sha256": "099b4a6728f6003f1210f61081f4902bb5b22f22452b7724b6decabb38a740e0"
+      },
+      "FNormalFive": {
+        "ObservedResult": "PASS_F_NORMAL_ALL5PHASES_COPIED_AND_DELETED284",
+        "PrivatePath": "windows/f-clean-flow-execution/CASE_CLOSURE.json",
+        "Sha256": "f2c691c7566dd86f1cfd77f76783ef07f6b6dde0c8536cda6bc9c381eeee4e61"
+      },
+      "F02Negative": {
+        "ObservedResult": "PASS_EXPECTED_ONLY_A_WAIVER_D_LAW_SELF_2NG_AND_ALL4SUB_CHECKED_GETONLY",
+        "PrivatePath": "windows/f02-negative-execution/CASE_CLOSURE_AND_RESTORE_READY.json",
+        "Sha256": "0a9f96e0320362b8496b2b3da8073c4d09d5518cd94297e697a02af75ba62a2b"
+      },
+      "F02RestoreExemption": {
+        "ObservedResult": "PASS_F02_SAME_JOURNAL_RESTORE_GET200_FULL_ORIGINAL_WRITABLE_BODY",
+        "PrivatePath": "cases/f02-actual/F02_A_WAIVER_RESTORED_VERIFY.json",
+        "Sha256": "92061a87d85d4b2932d3302ba6472512aa5be89338b3035ff6e7c6ac3059f160"
+      },
+      "F02RestoreWorkspaceDiagnostic": {
+        "ObservedResult": "PASS_F02_SAME_JOURNAL_RESTORE_GET200_FULL_ORIGINAL_WRITABLE_BODY",
+        "PrivatePath": "cases/f02-actual/F02_D_LAW_RESTORED_VERIFY.json",
+        "Sha256": "8b507689d331c607b7fe25cf0655558adae0600c4894fe9216c728c6cf22fa3d"
+      },
+      "F02RestoredAndAllRollback": {
+        "ObservedResult": "PASS",
+        "PrivatePath": "windows/f02-restored-execution/CASE_CLOSURE.json",
+        "Sha256": "7b90e9688233753ba027a5e4886151939946b209c0b9bdd22694b8d8e7091c00"
+      },
+      "FinalNormalFive": {
+        "ObservedResult": "PASS",
+        "PrivatePath": "windows/final-clean-flow-execution/CASE_CLOSURE.json",
+        "Sha256": "0bade9b8805c53f6acd5c22013149e56165df353bd875b002f07fab34064468a"
+      },
+      "WholeRawUnion": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/windows/final-all-originals-union01/ALL_ORIGINALS_RECOVERY_CLOSURE.json",
+        "Sha256": "4a56d915b25a550431acd2410771b84e25a62b53e6e9d3243ad8e7415e9b026a"
+      },
+      "WholeRawRootReview": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/windows/final-all-originals-union01/ROOT_INDEPENDENT_UNION_REVIEW.json",
+        "Sha256": "f16eb4ce661c2f07c3c16a6eabcf5b1888e2448166b78f37f1bf85ce4a5aa311"
+      },
+      "ActualKinds": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/final-delivery-docs-prep/ACTUAL_RECORD_KIND_COUNTS_VERIFIED.json",
+        "Sha256": "14b967664dc78d430890168b31a0dd8d7c0d14671ad94de6a617d390db0716d5"
+      },
+      "ActualTypes": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/final-delivery-docs-prep/ROOT_FINAL_DIAGNOSTIC_TYPE_REVIEW.json",
+        "Sha256": "88725eff422497a7e93882251562858db04b905864db793ffe6f611bfacd0056"
+      },
+      "IT18Mapping": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual-81-8-mapping-01/FINAL_MAPPING_RECEIPT.json",
+        "Sha256": "29602a11644aef40d715d322f897d1dfcb2a3a2896b4fe40bc87221361c265b8"
+      },
+      "IT18Case": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/windows/it18-document-execution/IT18_CASE_CLOSURE.json",
+        "Sha256": "1988d0047133fbfd441f665aad771cb9c5670cb45102011b73186ac3eb53bce7"
+      },
+      "IT18Owner18": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual18-owner-capability-01/RESULT.json",
+        "Sha256": "be51a82050ee91ad58fea23865c4de977d3044a68a5f156c7971b9b91b26125b"
+      },
+      "IT18SourceComplete": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/windows/final-whole-full-recovery01/recovered/raw/runs/IT18-documented/COMPLETE.json",
+        "Sha256": "a1b3ee5eb1a1718638c09f1eb8c0b654efe3534678f7718b0a9ffa4b5f33ee9a"
+      },
+      "END": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/windows/final-whole-full-recovery01/recovered/raw/runs/END-final-rollback/WRAPPER_RESULT.json",
+        "Sha256": "32b21bb81f6be2895a809d961aab4832ffd51bcefd0407bb34ae59f6d23496ea"
+      },
+      "PostIT18OriginalDcrVnet": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/coverage/post-it18-original-dcr-vnet-01/SUPPLEMENTAL_OPERATIONAL_REFERENCE_REVIEW_02.json",
+        "Sha256": "62090652bf5ed508592f7d8006e09b2d3c48859981f11268ff30683d098dd07a"
+      },
+      "IT18MappingRootReview": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/tomorrow-readiness/documented-live18-preparation-02-vmss/actual-81-8-mapping-01/ROOT_INDEPENDENT_MAPPING_REVIEW.json",
+        "Sha256": "63e8d7ed4275b4fbe7940d8b12924307af4805e00c432caa810505a9009d960b"
+      }
+    },
+    "OverallGoalComplete": false,
+    "EvidencePrivateRoot": "/tmp/log-migration-final4-20261129",
+    "CaseEvidenceKeys": {
+      "R01": [
+        "R01FiveSlots",
+        "R01FourSlots"
+      ],
+      "R02": [
+        "R03"
+      ],
+      "R03": [
+        "R03"
+      ],
+      "R04": [
+        "R04"
+      ],
+      "R05": [
+        "R05"
+      ],
+      "R06": [
+        "R06"
+      ],
+      "R07": [
+        "R07"
+      ],
+      "N01": [
+        "NBeforeRecords"
+      ],
+      "N02": [
+        "N02"
+      ],
+      "N03": [
+        "N03Full"
+      ],
+      "N04": [
+        "N04"
+      ],
+      "N05": [
+        "N05Main",
+        "N05ExactBRead",
+        "N05DriftRestored"
+      ],
+      "N06": [
+        "N06Partial",
+        "N06Full"
+      ],
+      "F01": [
+        "FNormalFive",
+        "F02RestoredAndAllRollback"
+      ],
+      "F02": [
+        "F02Negative",
+        "F02RestoreExemption",
+        "F02RestoreWorkspaceDiagnostic",
+        "F02RestoredAndAllRollback"
+      ],
+      "NORMAL01-NORMAL05": [
+        "FinalNormalFive",
+        "WholeRawUnion",
+        "ActualKinds",
+        "ActualTypes"
+      ],
+      "NORMAL06": [
+        "END"
+      ],
+      "T01-T06": [
+        "IT18Case",
+        "IT18SourceComplete",
+        "IT18Mapping",
+        "IT18MappingRootReview"
+      ]
+    }
+  },
+  "HistoricalTextMigration20261130": {
+    "OldReportSha256": "a614c28b11fe0ce7e33fec1a0fe198acf545a250c88def0fc49bdb172c40c283",
+    "OldCasesSha256": "dabf92479bac880daddae1aa69991ed1dff936000f2e038e0cf0ae09697a1825",
+    "OldHistorySha256": "0e31dd567de32a32396fbcb08face0d8ff136a53bde57eef1256d8b2fc6041af",
+    "ReportBodyParagraphsPreserved": 85,
+    "OldCasesBodyParagraphsPreservedElsewhere": 1,
+    "OldCasesMissingParagraphsAppended": 72,
+    "LinkTargetsRelocatedOnly": 26,
+    "ArchivePath": "archive/test-results/HISTORY.md",
+    "CurrentHistorySha256": "fbc0751c826cdb5f297ca9c829e5fa321a5755c1fb057bde19389981ddf65c69",
+    "NewArchiveWrapperTransferDate": "2026-11-30"
   }
 }
