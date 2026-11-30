@@ -18,6 +18,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |確認項目|合格条件|判定|
 |---|---|---|
 |事前確認の結果CSV|両SubのResult列がOK|未実施|
+|SQLの作成先|Captureの `run-ledger.json` で `scopes` を開く。SQLサーバー、同じサーバーの `master` と `fixturedb` が1つ目のサブスクリプションにあり、`exists` がすべてtrue。`actualLocation` はPlanの `sqlLocations` に含まれる同じ地域|未実施|
 |[移行する旧設定](INTEGRATION_TEST.md#check-targets)|両Subに旧診断が各1件以上あり、一覧の各リソースIDは変更してよい対象。ASE・Azure Firewall・AKS・Application Gatewayなど、Planで選んだ各種類を一覧と照合した。一覧にない種類は理由を残し、未検証と記録する|未実施|
 |子リソースの対象有無|Storageの4子サービス、SQL master、Foundry子プロジェクト、Web・Functions各スロットのIDが一覧にある。非対応・旧設定なし・一覧にない種類は未検証と記録する|未実施|
 |作業前の設定の保存|旧DCR2本のID・収集条件・送信先ID、既存の適用除外の名前・対象・期限、VNetのアドレス空間・サブネット範囲・委任・NSG・ルートテーブルを画面またはAPIのJSONで保存した|未実施|

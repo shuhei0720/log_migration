@@ -396,6 +396,10 @@
       "type": "string",
       "defaultValue": "fixture@example.invalid"
     },
+    "sqlServerName": {
+      "type": "string",
+      "defaultValue": "[concat('fxsql', parameters('runId'))]"
+    },
     "dataAdminLogin": {
       "type": "string",
       "defaultValue": "fixtureadmin",
@@ -434,7 +438,7 @@
     "networkPublicDnsName": "[concat(variables('namePrefix'), '.example.test')]",
     "networkPrivateDnsName": "[concat(variables('namePrefix'), '.internal.test')]",
     "dataStorageName": "[concat('fxst', parameters('runId'))]",
-    "dataSqlName": "[concat('fxsql', parameters('runId'))]",
+    "dataSqlName": "[parameters('sqlServerName')]",
     "dataSearchName": "[concat('fxsearch', parameters('runId'))]",
     "dataRedisName": "[concat('fxredis', parameters('runId'))]",
     "dataManagedRedisName": "[concat('fxmr', parameters('runId'))]",
@@ -670,6 +674,9 @@
           "key": "networkPrivateEndpoint",
           "bundle": "B-R2",
           "nameTemplate": "fx{runId}-pe",
+          "requiredProviders": [
+            "Microsoft.Storage"
+          ],
           "dependsOnKeys": [
             "networkVnet",
             "storage"

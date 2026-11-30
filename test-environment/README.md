@@ -16,7 +16,7 @@ PowerShell 7と、Ownerとしてログイン済みのAzure CLIを使います。
 |`$ExistingVnetIds`|同じ順序で、それぞれの既存VNetのリソースID|
 |`$Locations`|4つの配置先地域。A-R1とB-R2は対応するVNetの地域|
 
-1つ目のサブスクリプションに`fx-<RunId>-a`、2つ目に`fx-<RunId>-b`を作り、リソースを4地域に分けて配置します。Firewall本体・専用Public IP・Firewall Policyの3件だけは、Azureの配置条件に合わせて2つ目の既存VNetと同じグループへ作ります。AKSなどの管理用リソースグループは別に記録します。
+1つ目のサブスクリプションに`fx-<RunId>-a`、2つ目に`fx-<RunId>-b`を作り、各リソースを指定の地域に配置します。Firewall本体・専用Public IP・Firewall Policyの3件は、2つ目の既存VNetと同じグループへ作ります。AKSなどの管理用リソースグループは別に記録します。
 
 各VNetには次のサブネットが必要です。IPアドレスは実際のVNetから取得します。
 
@@ -69,9 +69,13 @@ $options = @{
 
 |Action|実行すること|結果を見る場所|
 |---|---|---|
-|Plan|名前・ID・地域を組み立てる。Azureへは接続しない|`runs/<RunId>/plan.json`の`resources`・`skipped`|
-|Deploy|新規グループとFirewall3件の名前、既存サブネットを確認し、利用登録・作成を行う。同名Firewallリソースや同名deploymentがあれば作成前に停止する|`run-ledger.json`の`deployments`・`inventory`・`managedGroups`・`ownedExternalResources`|
+|Plan|名前・ID・地域を組み立て、SQLの候補地域を試す順に表示する。Azureへは接続しない|`runs/<RunId>/plan.json`の`resources`・`skipped`・`sqlLocations`|
+|Deploy|作成先と既存サブネットを確認し、必要なサービスを利用登録する。テスト用グループ内にSQLを先に作り、成功したら他のリソースを作る|`run-ledger.json`の`deployments`・`inventory`・`managedGroups`・`ownedExternalResources`|
 |Capture|リソース・子リソース・ログ項目・診断設定を取得する|同じ記録の`scopes`|
+
+SQLは1つ目のサブスクリプションで作ります。`A-R3` の地域から試し、AzureがSQLの新規作成を地域制限で拒否した場合だけ、`$Locations` にある別の地域へ進みます。サーバーと子DBは同じ地域に作ります。候補を使い切ると停止します。Private Endpointを含む場合は、2つ目のサブスクリプションでも `Microsoft.Storage` を利用登録します。
+
+SQLの提供状況だけを調べる例は `az sql db list-editions --subscription $subscription1 --location japaneast --available --edition Basic --dtu 5 -o table` です。東日本で提示されるBasic 5 DTUを表示します。実際に新しいSQLサーバーを作成できるかはDeployが確認するため、このコマンドの手動実行は任意です。
 
 PlanとDeployは、同じ設定・PS1・ARMテンプレートで実行します。作成記録は`runs/<RunId>/run-ledger.json`へ出ます。
 

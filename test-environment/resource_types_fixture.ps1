@@ -57,7 +57,7 @@ function Invoke-Arm {
     一覧のデータが複数ページなら続きも取得し、応答のvalue（一覧の項目）へ全件をまとめる。
     GET・HEAD以外は、送信前に操作先をrun-ledger.jsonへ記録し、応答後に受付結果を残す。
     .PARAMETER Method
-    取得はGET、作成・更新はPUT、利用登録はPOSTを渡す。
+    取得はGET、作成・更新はPUT、利用登録はPOST。地域制限で作成途中のSQLを片付ける場合はDELETEを使う。
     .PARAMETER Id
     操作するリソースID、またはAzure管理APIのURL。
     .PARAMETER ApiVersion
@@ -225,6 +225,85 @@ function Save-State {
     Move-Item ($StatePath + '.pending') $StatePath -Force
 }
 
+function Get-SqlDeploymentError {
+    <#
+    .SYNOPSIS
+    SQLの作成エラーから、次の地域を試せるか判定する。
+    .DESCRIPTION
+    ARMのエラーと失敗した個々の操作を調べる。地域制限が明示され、他に独立した失敗がない場合だけ再試行を許可する。
+    .PARAMETER ErrorBody
+    デプロイが返したエラー。
+    .PARAMETER FailedOperations
+    失敗した操作の一覧、または各操作のstatusMessage。
+    .OUTPUTS
+    CanRetryRegion、エラーコードの一覧（Codes）、メッセージ本文を含まない要約（Summary）。
+    #>
+    param($ErrorBody, $FailedOperations)
+
+    $codes = [Collections.Generic.List[string]]::new()
+    $unexplainedConflict = $false
+    $envelopes = @('DeploymentFailed', 'ResourceDeploymentFailure', 'InvalidTemplateDeployment')
+    $secondary = @('SubscriptionDoesNotHaveServer', 'ResourceNotFound', 'ParentResourceNotFound', 'FailedDependency', 'DependencyFailed')
+    $sources = @($ErrorBody) + @($FailedOperations)
+    for ($index = 0; $index -lt $sources.Count; $index++) {
+        $source = $sources[$index]
+        if ($null -eq $source) { continue }
+        $pending = [Collections.Generic.Queue[object]]::new()
+        $pending.Enqueue($source)
+        while ($pending.Count) {
+            $errorNode = $pending.Dequeue()
+            if ($errorNode -is [string]) {
+                try { $errorNode = ConvertFrom-Json -InputObject $errorNode -AsHashtable -ErrorAction Stop }
+                catch { $errorNode = $null }
+            }
+            if ($errorNode.properties) {
+                $operation = $errorNode.properties
+                if ($operation.provisioningState -ne 'Failed') {
+                    $codes.Add('UnexpectedOperationState')
+                    continue
+                }
+                if ($operation.targetResource.resourceType -and $operation.targetResource.resourceType -notin @('Microsoft.Sql/servers', 'Microsoft.Sql/servers/databases', 'Microsoft.Resources/deployments')) {
+                    $codes.Add('NonSqlOperation')
+                    continue
+                }
+                $errorNode = $operation.statusMessage
+                if ($null -ne $errorNode) {
+                    $pending.Enqueue($errorNode)
+                    continue
+                }
+            }
+            if ($errorNode.status -in @('Canceled', 'Cancelled')) { $codes.Add('Canceled') }
+            if ($errorNode.error) {
+                $pending.Enqueue($errorNode.error)
+                continue
+            }
+            $code = [string]$errorNode.code
+            if ($code -notmatch '^[a-z][a-z0-9_.-]{0,99}$') { $code = 'Unknown' }
+            $codes.Add($code)
+            $details = @(@($errorNode.details) + @($errorNode.innererror ?? $errorNode.innerError) | Where-Object { $null -ne $_ })
+            if ($code -eq 'Conflict') {
+                # 別の操作で地域制限が出ていても、この競合自体の内訳で地域制限を確認できなければ止める。
+                $cause = Get-SqlDeploymentError -ErrorBody $details
+                $codes.AddRange([string[]]$cause.Codes)
+                if (-not $cause.CanRetryRegion) { $unexplainedConflict = $true }
+                continue
+            }
+            # 個別操作に汎用コードしかなければ、SQLの地域制限による失敗とは断定できない。
+            if ($index -gt 0 -and $code -in $envelopes -and -not $details.Count) {
+                $codes.Add('Unknown')
+            }
+            foreach ($detail in $details) { $pending.Enqueue($detail) }
+        }
+    }
+    $distinct = @($codes | Sort-Object -Unique)
+    $unrelated = @($distinct | Where-Object { $_ -notin ($envelopes + $secondary + 'ProvisioningDisabled' + 'Conflict') })
+    return @{
+        CanRetryRegion = 'ProvisioningDisabled' -in $distinct -and $unrelated.Count -eq 0 -and -not $unexplainedConflict
+        Codes = $distinct
+        Summary = if ($distinct.Count) { $distinct -join ', ' } else { 'Unknown' }
+    }
+}
+
 function Wait-Resource {
     <#
     .SYNOPSIS
@@ -238,14 +317,17 @@ function Wait-Resource {
     作成完了を確認するリソースID。
     .PARAMETER ApiVersion
     状態の取得に使うAPIの版。
+    .PARAMETER ReturnFailure
+    SQLの配置先を判定する場合に、失敗時のAzureの応答も呼び出し元へ返す。
     .OUTPUTS
     完了と判定したAzureの応答を持つ辞書。
     #>
-    param($Id, $ApiVersion)
+    param($Id, $ApiVersion, [switch]$ReturnFailure)
     do {
         $current = Invoke-Arm GET $Id $ApiVersion -Optional
         if ($current) {
             if ($current.properties.provisioningState -in @('Failed', 'Canceled')) {
+                if ($ReturnFailure) { return $current }
                 throw ('Provisioning failed: ' + $Id)
             }
             # 作成状態を返さないAPIでは、リソースが取得できれば完了とする。
@@ -387,6 +469,18 @@ if ($Action -in @('Plan', 'Deploy')){
             load = $true
         }
     }
+    # SQLだけは、A-R3が地域制限で使えない場合に、計画にある別の地域で作成する。
+    $sqlLocations = @()
+    if (('sqlServer' -in $keys -or 'networkPrivateEndpoint' -in $keys) -and -not $Template.parameters.ContainsKey('sqlServerName')) {
+        throw 'resource_types.arm.json が旧版です。テスト用のPS1とARMを同じ版に揃えてください。'
+    }
+    if ('sqlServer' -in $keys) {
+        foreach ($region in @($Locations['A-R3']) + @($Locations.Values)) {
+            if ($region -notin $sqlLocations) {
+                $sqlLocations += $region
+            }
+        }
+    }
     $plan = @{
         runId = $RunId
         subscriptionIds = $SubscriptionIds
@@ -394,6 +488,7 @@ if ($Action -in @('Plan', 'Deploy')){
         existingNetworks = $networks
         resources = $resources
         selectedKeys = $keys
+        sqlLocations = $sqlLocations
         skipped = $skipped
         budgetJPY = $BudgetJPY
         vmssSize = $VmssSize
@@ -407,6 +502,9 @@ if ($Action -in @('Plan', 'Deploy')){
         }
         $null = New-Item $RunPath -ItemType Directory -Force
         $plan | ConvertTo-Json -Depth 100 | Set-Content (Join-Path $RunPath 'plan.json') -Encoding utf8
+        if ($sqlLocations.Count) {
+            Write-Host ('SQLを作成する候補地域（試す順）: ' + ($sqlLocations -join ' → '))
+        }
         Write-Host ('LOCAL Plan: ' + $RunPath + '; Azure calls 0.')
         return
     }
@@ -423,6 +521,9 @@ if ($Action -in @('Plan', 'Deploy')){
         if ($plan[$field] -cne $reviewed[$field]){
             throw 'Source or VMSS size changed after Plan.'
         }
+    }
+    if (($plan.sqlLocations -join '|') -cne ($reviewed.sqlLocations -join '|')) {
+        throw 'SQLの候補地域がPlanと一致しません。'
     }
     if (($plan.resources.id -join '|') -cne ($reviewed.resources.id -join '|') -or ($plan.selectedKeys -join '|') -cne ($reviewed.selectedKeys -join '|')){
         throw 'Selection differs from the reviewed Plan.'
@@ -600,6 +701,96 @@ if ($Action -eq 'Deploy'){
     }
     $tenantId = $account.tenantId
     # ---
+    # SQLは最初に実際のサーバーとDBを作る。地域制限のときだけ、計画にある次の地域を試す。
+    # SQL以外のリソースは、この確認が終わってから元の地域に作る。
+    # ---
+    $sqlKeys = @('sqlServer', 'sqlDatabase')
+    $sqlResources = @($state.resources | Where-Object key -In $sqlKeys)
+    if ($sqlResources.Count) {
+        $server = $sqlResources | Where-Object key -EQ 'sqlServer'
+        $groupId = $server.id.Split('/providers/')[0]
+        $attemptNumber = 0
+        foreach ($region in $plan.sqlLocations) {
+            $attemptNumber++
+            # 前の名前にAzure側の削除履歴が残っていても次の地域を試せるようにする。
+            $name = if ($attemptNumber -eq 1) { $server.name } else { "$($server.name)-$attemptNumber" }
+            $serverId = "$groupId/providers/Microsoft.Sql/servers/$name"
+            if (Invoke-Arm GET $serverId $server.apiVersion -Optional) {
+                throw "作成予定のSQLサーバーが既にあります: $serverId"
+            }
+            $deploymentId = "$groupId/providers/Microsoft.Resources/deployments/fx-$RunId-sql-$attemptNumber"
+            $attempt = @{id = $deploymentId; location = $region; resourceIds = @($sqlResources.id.Replace($server.id, $serverId)); state = 'INTENT'}
+            $state.deployments += $attempt
+            Save-State
+            Write-Host "SQLを作成しています: $name ($region)"
+            $sqlParameters = @{
+                runId = @{value = $RunId}; bundle = @{value = 'A-R3'}; location = @{value = $region}
+                enabledKeys = @{value = @($sqlResources.key)}; sqlServerName = @{value = $name}
+                adminPassword = @{value = $password}; tenantId = @{value = $tenantId}; networkRefs = @{value = $networkRefs}
+            }
+            $request = @{properties = @{mode = 'Incremental'; template = $Template; parameters = $sqlParameters}}
+            $response = Invoke-Arm PUT $deploymentId '2022-09-01' $request -AllowError
+            $request = $sqlParameters = $null
+            $errorBody = $response.error
+            $failedOperations = @()
+            if ($errorBody) {
+                $attempt.state = 'Failed'
+            } else {
+                $completed = Wait-Resource $deploymentId '2022-09-01' -ReturnFailure
+                $attempt.state = $completed.properties.provisioningState
+                if ($attempt.state -eq 'Failed') {
+                    $errorBody = $completed.properties.error
+                    $operations = Invoke-Arm GET "$deploymentId/operations" '2022-09-01'
+                    $failedOperations = @($operations.value | Where-Object { $_.properties.provisioningState -in @('Failed', 'Canceled') })
+                }
+            }
+            Save-State
+            if ($attempt.state -eq 'Succeeded') {
+                # 再試行した場合も、Captureが実際のSQLのID・地域を照合できるように記録する。
+                $state.resources = @(foreach ($resource in $state.resources) {
+                    if ($resource.key -in $sqlKeys) {
+                        $resource = $resource.Clone()
+                        $resource.id = $resource.id.Replace($server.id, $serverId)
+                        $resource.name = $resource.name.Replace($server.name, $name)
+                        $resource.location = $region
+                    }
+                    $resource
+                })
+                Save-State
+                break
+            }
+            $failure = Get-SqlDeploymentError $errorBody $failedOperations
+            $attempt.error = $failure.Summary
+            Save-State
+            if ($attempt.state -ne 'Failed' -or -not $failure.CanRetryRegion) {
+                throw "SQLの作成を停止しました ($region / $($attempt.state)): $($failure.Summary) / $deploymentId"
+            }
+            # 拒否された要求でもサーバーが残ることがある。今回作ったものだけを片付ける。
+            $partial = Invoke-Arm GET $serverId $server.apiVersion -Optional
+            if ($partial) {
+                if ($partial.id -ine $serverId -or $partial.tags.fixtureRunId -cne $RunId) {
+                    throw "SQLサーバーの所有を確認できません: $serverId"
+                }
+                $databases = Invoke-Arm GET "$serverId/databases" $server.apiVersion
+                if ($databases.value -isnot [array]) {
+                    throw "SQLサーバー内のDB一覧を確認できません: $serverId"
+                }
+                foreach ($db in $databases.value) {
+                    if ($db.id -ieq "$serverId/databases/master") { continue }
+                    if ($db.id -ine "$serverId/databases/fixturedb" -or $db.tags.fixtureRunId -cne $RunId) {
+                        throw "テスト用と確認できないDBがあるため停止しました: $($db.id)"
+                    }
+                }
+                $null = Invoke-Arm DELETE $serverId $server.apiVersion
+                while (Invoke-Arm GET $serverId $server.apiVersion -Optional) { Start-Sleep -Seconds 5 }
+            }
+            Write-Host "Azure SQLの地域制限: $region ($($failure.Summary))"
+        }
+        if ($attempt.state -ne 'Succeeded') {
+            throw "計画にある全地域でSQLの新規作成が制限されています: $($plan.sqlLocations -join ', ')"
+        }
+    }
+    # ---
     # 4. Deploy：リソースを作り、Azureの作成完了を確認する。
     # AKS用マネージドIDとサブネットの利用権限を先に用意し、その後で残りを作る。
     # ---
@@ -608,7 +799,7 @@ if ($Action -eq 'Deploy'){
         $tickets = @()
         foreach ($bundle in $state.plan.bundles){
             $selected = @($state.resources | Where-Object {
-                    $_.bundle -eq $bundle.key -and $_.key -ne 'networkFirewall' -and -not $_.load -and ($phase -eq 'resources' -or $_.phase -eq 'foundation')
+                    $_.bundle -eq $bundle.key -and $_.key -notin $sqlKeys -and $_.key -ne 'networkFirewall' -and -not $_.load -and ($phase -eq 'resources' -or $_.phase -eq 'foundation')
             })
             if (-not $selected.Count) {
                 continue

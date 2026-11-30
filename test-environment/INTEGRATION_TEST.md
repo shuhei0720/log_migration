@@ -51,7 +51,7 @@ $options = @{
     IncludeConditional = $true
     IncludeAse = $true
     AdminSshPublicKey = (Get-Content -LiteralPath (Join-Path $repo 'test-environment/fixture.pub') -Raw).Trim()
-    VmssSize = 'Standard_D2as_v7'      # 西日本で使うVMSSのサイズ
+    VmssSize = 'Standard_D2as_v7'      # 2つ目のVNetと同じ地域で使うVMSSのサイズ
     LoadCount = 0
 }
 & $fixture -Action Plan @options
@@ -64,6 +64,8 @@ $plan.skipped | Format-Table resourceType, reason -AutoSize
 ```
 
 作成件数・種類・地域はPlanの一覧で確認します。ASE・Firewall・AKS・Application Gatewayなどが含まれ、省略は上記5種類だけであることを確かめます。Planは料金を計算しないため、一覧にあるSKU・台数と予定時間をAzure料金計算ツールで見積もります。VMSSはStandard_D2as_v7を選び、台数は0です。`BudgetJPY`は計画額で、課金の停止上限ではありません。
+
+Planの画面には、SQLの候補地域が試す順に表示されます。Deployは1つ目のサブスクリプションでSQLサーバーと `fixturedb` を先に作ります。Azureが地域制限を返した場合はSQLだけを次の候補地域で試します。Storageなど、他のリソースはPlanの配置先に作ります。
 
 Plan後は設定を変えず、Deployを1回実行します。会社ポリシーが旧設定を付けた後にCaptureを実行します。
 
@@ -84,9 +86,8 @@ $ledger.scopes | Group-Object actualStatus | Select-Object Name, Count
 次の `Deploy` が2つのグループを作ります。前回の作業フォルダには実行記録を残してください。
 
 1. **前回のFirewallを確認する。** Azureポータルで、2つ目のVNetがあるリソースグループの「デプロイ」を開きます。`fx-<前回のRunId>-firewall` が実行中なら、終了後にリソースの一覧を確認します。前回の `run-ledger.json` の `ownedExternalResources` にあるIDと、リソースの `fixtureRunId` タグが一致するものだけを、Firewall本体 → 専用パブリックIP → Firewallポリシーの順に削除します。VNetとそのグループは残します。AKSなどの管理用グループが残っている場合も、今回のテスト用と確認できたものだけを[片付けます](#6-片付ける)。
-2. **SQLが `ProvisioningDisabled` だった場合。** `A-R3` はSQL・Storage・Key Vaultなどが共用する配置先です。現在の地域を使ってテストを続けるには、Azureポータルの「ヘルプとサポート」から「サービスおよびサブスクリプション制限（クォータ）」を開きます。1つ目のサブスクリプションと「SQL Database」を選び、クォータの詳細で「リージョン アクセス」を申請します。地域には、今回の `Plan` でSQLサーバーの行に表示された場所を指定します（配布時の既定値はカナダ中部）。再実行はリージョン利用の承認後に行います。[Microsoftの画面付き申請手順](https://learn.microsoft.com/ja-jp/azure/azure-sql/database/quota-increase-request?view=azuresql#enable-subscription-access-to-a-region)
-3. **StorageへのPrivate Endpointを作る場合。** Azureポータルの「サブスクリプション」で2つ目を選び、「リソース プロバイダー」で `Microsoft.Storage` を検索します。`NotRegistered` なら「登録」を選び、`Registered` になったことを確認します。
-4. **手順1の `$run` を未使用の値に変えて、手順1・2を順に実行します。** これで作業フォルダも `$options.RunId` も新しい値になります。`Plan` の一覧でSQLの配置先を確認してから `Deploy` を実行します。移行テストは、新しい環境の `Deploy` と `Capture` が完了してから始めます。
+2. **テスト用の2ファイルを揃える。** 更新前のPS1先頭にある `$SubscriptionIds`、`$ExistingVnetIds`、`$Locations` の値を控えます。GitHubの同じ版の [resource_types_fixture.ps1](resource_types_fixture.ps1) と [resource_types.arm.json](resource_types.arm.json) を手元の `test-environment` に置き、控えた3つの値をPS1に転記します。
+3. **新しい実行IDで手順1・2を行う。** `$run` に未使用の値を指定します。SQLが地域制限で失敗していた場合も、前回の `A-R3` の値を使います。DeployがSQLの候補地域を順に試し、Private Endpoint用の `Microsoft.Storage` も2つ目のサブスクリプションで登録します。DeployとCaptureが完了したら移行テストへ進みます。
 
 ## 3. 作業フォルダを2つ用意する
 
