@@ -1,9 +1,9 @@
 {
-  "StatusMeaning": "最新結果はLatestIntegrationVerification20261129。機能・配布手順・全1545原票回収は成功。11月30日の後片付け・元状態確認・最終費用は進行中で、作業全体の完了ではない。FinalVerificationなど以前のノードは履歴として保持し、件数・費用・利用登録の保留状態を現在へ読み替えない。",
-  "LatestVerificationStatus": "FUNCTIONAL_VERIFICATION_PASS_CLEANUP_AND_FINAL_COST_IN_PROGRESS",
-  "Status": "FUNCTIONAL_VERIFICATION_PASS_CLEANUP_AND_FINAL_COST_IN_PROGRESS",
-  "RecordedAt": "2026-11-30T00:29:22.684888+00:00",
-  "Scope": "2026-11-29 Windows PowerShell7.5.4: four-subscription main migration and two-subscription public procedure. Raw recovery completed2026-11-30; cleanup/final billing still pending.",
+  "StatusMeaning": "最新結果はLatestIntegrationVerification20261129。機能・配布手順・全1545原票回収・4SubのRG/resources0・元softLAW3保持は成功。費用照会は完了したが請求データに遅延あり。サービス利用登録の解除完了と元の管理構造の最終照合を確認中。以前のノードは履歴として保持し、件数・費用・解除待ちを現在へ読み替えない。",
+  "LatestVerificationStatus": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
+  "Status": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
+  "RecordedAt": "2026-11-30T01:52:00.754899+00:00",
+  "Scope": "2026-11-29 Windows PowerShell7.5.4: four-subscription main migration and two-subscription public procedure. All resources removed and reflected cost queried2026-11-30; provider restoration completion pending.",
   "MigrationReplay": {
     "Result": "PASS",
     "Cases": [
@@ -5764,10 +5764,9 @@
     "Old84LinksNotClaimedAsCurrent": true
   },
   "LatestStaticVerification": {
-    "Status": "PASS_CURRENT_RESULT_DOCS_SOURCE_HASHES_NOT_OVERALL_CLEANUP_APPROVAL",
-    "ReviewedAtUtc": "2026-11-30T00:33:27.336880+00:00",
-    "SourceHeadBeforeDocsCommit": "d65666a0817be97654258edfbe1454b31bdb9fa0",
-    "UncommittedResultDocsReviewed": true,
+    "Status": "PASS_CURRENT_DOCS_AND_UNCHANGED_SOURCE_PROVIDER_RESTORATION_PENDING",
+    "ReviewedAtUtc": "2026-11-30T01:52:47.781542+00:00",
+    "SourceHeadBeforeDocsCommit": "8d2671250cda7daf1ed1e11770b589b2f8a27ad8",
     "CurrentRuntimeCodeHashesMatchedActualFiles": 12,
     "LocalMarkdownLinks": 122,
     "LearningRanges": 33,
@@ -5777,8 +5776,10 @@
     "CurrentIntegrationTemplateRows": 81,
     "ProductionChecklistRows": 8,
     "AzureRequests": 0,
-    "PrivateReceiptSha256": "e10995a8f005215ebde6ef042f2ae6f4b0bf0878a195453e70512d89b0d716e4",
-    "CleanupAndFinalCostStillInProgress": true
+    "PrivateReceiptSha256": "fa58b6852e554aabd191da5752ab91f42aa07787db08ae9bcd4f7a6d5df57609",
+    "AllFourResourceGroupsAndResourcesZero": true,
+    "CostQueryComplete": true,
+    "ProviderRestorationStillInProgress": true
   },
   "PreviousLatestVerificationStatus": "FUNCTIONAL_TESTS_AND_BASELINE_PASS_ONE_PROVIDER_PENDING",
   "LatestIntegrationVerification20261128": {
@@ -6273,7 +6274,7 @@
     "Scope": "reading-versionをmigrationへ昇格した出荷構成の確認。Azureへの通信は試験用の応答に置き換えている。"
   },
   "LatestIntegrationVerification20261129": {
-    "Status": "FUNCTIONAL_PUBLIC_PROCEDURE_AND_ALL_ORIGINALS_PASS_CLEANUP_FINAL_COST_PENDING",
+    "Status": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
     "TestDateUtc": "2026-11-29",
     "EvidenceRecoveryDateUtc": "2026-11-30",
     "Runtime": "Windows / PowerShell7.5.4",
@@ -6709,7 +6710,7 @@
       "Explanation": "base1536 + guide8 + public5 - four byte-identical duplicates =1545 originals"
     },
     "Cleanup": {
-      "Status": "IN_PROGRESS_FINAL_BASELINE_NOT_YET_CLOSED",
+      "Status": "ALL4_PHYSICAL_ZERO_SOFT_BASELINE_PASS_PROVIDER_RESTORATION_PENDING",
       "AllCleanupComplete": false,
       "OriginalRolesToPreserve": 6,
       "OriginalRootPoliciesToPreserve": 3,
@@ -6718,10 +6719,36 @@
       "OnlyProvenOriginallyNotRegisteredAreUnregistered": true,
       "OriginallyUnregisteringBNetworkComputeRemainRegistered": true,
       "NewSubscriptionDRemainsEnabledAndEmpty": true,
-      "CompletionEvidence": null
+      "CompletionEvidence": null,
+      "AllFourSubscriptionsEnabled": true,
+      "AllFourResourceGroupsAndResourcesZero": true,
+      "OriginalDeletedWorkspacesPreserved": 3,
+      "NoFurtherResourceRecreationPlanned": true,
+      "PhysicalCompletionEvidence": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/cleanup-readiness/final-physical-soft-audit-01/FINAL_PHYSICAL_SOFT_IMMUTABLE.json",
+        "Sha256": "98fd15bec8529e77c16cc92714aeddbfdc9177dde9d4e1077ae50e4986688c24"
+      },
+      "ProviderRestoration": {
+        "Targets": 41,
+        "RestoredNotRegistered": 39,
+        "PendingCount": 2,
+        "PendingNamespace": "Microsoft.Network",
+        "PendingSubscriptionRoles": [
+          "C",
+          "D"
+        ],
+        "PendingState": "Unregistering",
+        "MutationResubmits": 0,
+        "OriginalRegistered88Preserved": true,
+        "BExceptionsRemainRegistered": true,
+        "Completed39Evidence": {
+          "PrivatePath": "/tmp/log-migration-final4-20261129/cleanup-readiness/iam-mg-rp-scope-01/actual-provider39-01/COMPLETION_IMMUTABLE.json",
+          "Sha256": "1ff907bc428b08a7e2c993b1da778f0f3ee2737533700f64fbe09df389d7fdf9"
+        }
+      }
     },
     "Cost": {
-      "Status": "FINAL_QUERY_AND_REFLECTION_IN_PROGRESS",
+      "Status": "FINAL_QUERY_PASS_NOT_FINAL_INVOICE",
       "Scope": "Current campaign usage2026-11-29T00:00UTC through2026-11-30 final query time",
       "PlanningTargetJPY": 2000,
       "PlanningTargetIsNotHardCap": true,
@@ -6731,10 +6758,24 @@
         "IsFinal": false,
         "SnapshotUtcMinute": "2026-11-29T20:16Z"
       },
-      "FinalReflectedAmountJPY": null,
-      "FinalQueryUtc": null,
+      "FinalReflectedAmountJPY": 1100.8406267692915,
+      "FinalQueryUtc": "2026-11-30T01:49:16.481510+00:00",
       "LagNote": "Azure billing data can lag; reflected amount is not the final invoice. Prior campaigns are not added.",
-      "CompletionEvidence": null
+      "CompletionEvidence": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/final-cost-snapshot-0141/FINAL_COST_SNAPSHOT.json",
+        "Sha256": "6a3b116d0695d12e681beeb9a400efb4cc4f06081de56869388f0c3f5eb372da"
+      },
+      "FinalReflectedAmountJPYExact": "1100.84062676929149",
+      "RoundedReflectedAmountJPY": "1100.84",
+      "KnownOwnedResourceGroups": 27,
+      "SuccessfulSubscriptionQueries": 4,
+      "Currency": "JPY",
+      "Pretax": true,
+      "ReturnedUsageDates": [
+        "2026-11-29"
+      ],
+      "November30UsageNotYetReflected": true,
+      "IsFinalInvoice": false
     },
     "Evidence": {
       "WindowsStartupFive": {
