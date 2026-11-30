@@ -32,39 +32,22 @@ if ($LASTEXITCODE -ne 0) { throw 'Azureへログインできませんでした�
 
 `resource_types_fixture.ps1`先頭の`$SubscriptionIds`と`$ExistingVnetIds`にも、上のIDを同じ順で転記します。`$Locations`は、A-R1をVNet1、B-R2をVNet2の地域に合わせます。A-R3・B-R4も、サービスを作れる既存VNetの地域にまとめられます。
 
-両VNetに[指定の5サブネット](README.md#1-作成先を指定する)が必要です。この構成ではASE・Container Apps用の委任は不要です。作成前に、旧DCR2本、既存のポリシー適用除外、VNetのサブネット設定を、画面またはAPIのJSONで保存します。
+両VNetに[指定の5サブネット](README.md#1-作成先を指定する)が必要です。A側のProtectSubnetには`Microsoft.Web/hostingEnvironments`、VNetIntegrationSubnetには`Microsoft.App/environments`の委任が設定済みであることを確認します。スクリプトは不足する委任を追加せず、作成前に停止します。既存VNet・サブネットの設定は変更しません。作成前に、旧DCR2本、既存のポリシー適用除外、VNetのサブネット設定を、画面またはAPIのJSONで保存します。
 
 ## 2. テスト用リソースを1回作る
 
-次は、Storageと4子サービス、SQL master、Foundryと子プロジェクト、Web・Functionsと各スロット、VM・VMSS、DCRを選ぶ設定です。ASE・Firewall・AKSなどは作りません。
+ASE・Firewall・AKS・Application Gateway・Container Appsなども含む、デプロイスクリプトの広い構成を使います。Storageの4子サービス、SQL master、Foundry子プロジェクト、Web・Functionsのスロットも確認します。
+
+合意済みの除外は変えません。Code Signing・Bing・ExpressRouteは提供条件により省略し、Databricks・旧Redisもスクリプトの既定値で除外します。実際の作成対象と省略理由を、Planの一覧で確認します。
 
 ```powershell
 $fixture = Join-Path $repo 'test-environment/resource_types_fixture.ps1'
-$arm = Get-Content (Join-Path $repo 'test-environment/resource_types.arm.json') -Raw |
-    ConvertFrom-Json
-$includeTypes = @(
-    'microsoft.storage/storageaccounts'
-    'microsoft.sql/servers'
-    'microsoft.cognitiveservices/accounts'
-    'microsoft.cognitiveservices/accounts/projects'
-    'microsoft.web/serverfarms'
-    'microsoft.web/sites'
-    'microsoft.web/sites/slots'
-    'microsoft.compute/virtualmachines'
-    'microsoft.compute/virtualmachinescalesets'
-    'microsoft.insights/datacollectionrules'
-    'microsoft.operationalinsights/workspaces'
-    'microsoft.network/virtualnetworks'  # 既存VNetを参照する。新規作成はしない。
-)
-$skipTypes = @($arm.metadata.fixtureTypes.resourceType |
-    Where-Object { $_ -notin $includeTypes })
 $options = @{
     RunId = $run
     RunRoot = $fixtureRunRoot
     BudgetJPY = [decimal](Read-Host 'この試験の計画予算（円、正の数）')
-    IncludeConditional = $true       # VMを選ぶために必要
-    IncludeAse = $false
-    SkipTypes = $skipTypes
+    IncludeConditional = $true
+    IncludeAse = $true
     AdminSshPublicKey = '<ssh-ed25519またはssh-rsaで始まるSSH公開鍵>'
     VmssSize = 'Standard_D2as_v7'      # 西日本で使うVMSSのサイズ
     LoadCount = 0
@@ -72,12 +55,13 @@ $options = @{
 & $fixture -Action Plan @options
 $planPath = Join-Path $fixtureRunRoot "$run/plan.json"
 $plan = Get-Content $planPath -Raw | ConvertFrom-Json
+$plan.resources.Count
 $plan.resources | Sort-Object bundle, resourceType |
     Format-Table bundle, location, resourceType, name -AutoSize
 $plan.skipped | Format-Table resourceType, reason -AutoSize
 ```
 
-作成予定は18リソースです。Planの一覧と地域を確認します。Planは料金を計算しません。VM2台（Standard_D2s_v4）とApp Serviceプラン1台（P0v3）は時間で課金されるため、予定時間をAzure料金計算ツールで見積もります。VMSSはStandard_D2as_v7を選び、台数は0です。`BudgetJPY`は計画額で、課金の停止上限ではありません。
+作成件数・種類・地域はPlanの一覧で確認します。ASE・Firewall・AKS・Application Gatewayなどが含まれ、省略は上記5種類だけであることを確かめます。Planは料金を計算しないため、一覧にあるSKU・台数と予定時間をAzure料金計算ツールで見積もります。VMSSはStandard_D2as_v7を選び、台数は0です。`BudgetJPY`は計画額で、課金の停止上限ではありません。
 
 Plan後は設定を変えず、Deployを1回実行します。会社ポリシーが旧設定を付けた後にCaptureを実行します。
 
@@ -248,14 +232,16 @@ T06がOKになったら、グループを削除する前に、今回新しく作
 
 対象ごとに `az monitor log-analytics workspace delete --subscription <Sub ID> --resource-group <今回のRG> --workspace-name <今回新設したLAW> --force true --yes` を実行します。各実行後に`$LASTEXITCODE`が0、対象のリソースIDへのGETが404であることを確認します。`az monitor log-analytics workspace list-deleted-workspaces --subscription <Sub ID> --output json` にも対象がないことを確認します。
 
-続いて、今回作成したテスト用の`fx-$run-a`・`fx-$run-b`を先に削除し、ログ送信を止めます。削除するのは、このテストで新しく作ったグループだけです。作業前からあったグループは残します。
+Firewall本体・専用Public IP・Firewall Policyの3件は、既存のB側VNetと同じグループにあります。`run-ledger.json`の`ownedExternalResources`にあるIDと`fixtureRunId`タグが今回のRunIdに一致することを確認し、Firewall本体→専用Public IP→Firewall Policyの順で個別に削除します。既存VNetのグループ全体は削除しません。外部deploymentの履歴は、同じ記録の`deployments`で`external=true`のIDを確認します。
+
+続いて、今回作成したテスト用の`fx-$run-a`・`fx-$run-b`を削除し、ログ送信を止めます。AKS・Container Appsなどの管理用グループが残った場合は、`run-ledger.json`の`managedGroups`で今回新設したIDと確認してから削除します。作業前からあったグループは残します。AKS用に既存サブネットへ付けたロールの扱いは、[作成手順の後片付け](README.md#途中で失敗した場合と後片付け)を確認します。
 
 保存先Storageは版単位の不変性サポートを有効にしているため、ログのBlobやコンテナーが残ると、RG削除が`AccountProtectedFromDeletion`で失敗することがあります。保存先RGを削除する前に、次の順で片付けます。
 
 1. Storageへプライベート接続できる端末と、対象Storageへの`Storage Blob Data Owner`権限を用意する。
 2. 削除を禁止する保持ポリシーや法的保留があれば、解除せずに停止する。
 3. 遅延書込みを防ぐため、今回廃棄するテスト用Storageに限り、信頼されたAzureサービスの例外を解除する。
-4. 今回のBlob・全バージョン・スナップショットを削除し、続けてコンテナーを削除する。空であることを確認してから、今回新設したrb1・n01の保存先グループ各2個を削除する。
+4. 今回のBlob・全バージョン・スナップショットを削除する。空にしたコンテナーは、Azure PortalまたはARMの管理操作で削除する。Storageが空であることを確認してから、今回新設したrb1・n01の保存先グループ各2個を削除する。
 
 公開アクセス・共有キーを有効にしたり、保持ポリシーを緩和したりしません。次のコマンドは、Storageの片付けが終わった後に使う例です。今回新設したグループ名へ置き換えて実行します。
 

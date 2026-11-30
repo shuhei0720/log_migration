@@ -32,9 +32,9 @@ ASE用にA側のProtectSubnetを`Microsoft.Web/hostingEnvironments`へ、Contain
 
 ## 2. 作るリソースを選ぶ
 
-提示された56種類から選びます。ストレージの4子サービス、Foundry子プロジェクト、SQL master、Web・Functionsのスロット、Redis子DBも取得します。
+以下の実行例は、提示された56種類からASE・Azure Firewall・AKS・Application Gatewayなども含めて作る構成です。ストレージの4子サービス、Foundry子プロジェクト、SQL master、Web・Functionsのスロット、Redis子DBも取得します。
 
-Code Signing・Bing・ExpressRouteは提供条件により省略します。Databricks・旧Redisも既定では作りません。実際の作成一覧と省略理由は、Planが出す`plan.json`で確認します。
+Code Signing・Bing・ExpressRouteは提供条件により省略します。Databricks・旧Redisも既定では作りません。以下の実行例では、この5種類を除外します。実際の作成一覧と省略理由は、Planが出す`plan.json`で確認します。
 
 |引数|指定する内容|
 |---|---|
