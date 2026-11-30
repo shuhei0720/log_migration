@@ -1,9 +1,9 @@
 {
-  "StatusMeaning": "最新結果はLatestIntegrationVerification20261129。機能・配布手順・全1545原票回収・4SubのRG/resources0・元softLAW3保持は成功。費用照会は完了したが請求データに遅延あり。元の権限・ポリシー・管理構造の最終照合も成功。残るMicrosoft.Network2件の解除完了を確認中。以前のノードは履歴として保持し、件数・費用・解除待ちを現在へ読み替えない。",
-  "LatestVerificationStatus": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
-  "Status": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
-  "RecordedAt": "2026-11-30T01:52:00.754899+00:00",
-  "Scope": "2026-11-29 Windows PowerShell7.5.4: four-subscription main migration and two-subscription public procedure. All resources removed and reflected cost queried2026-11-30; provider restoration completion pending.",
+  "StatusMeaning": "最新結果はLatestIntegrationVerification20261129。機能・配布手順・全1545原票回収・4SubのRG/resources0・元の権限/ポリシー/管理構造/softLAW3の保持確認は成功。費用照会も完了。Microsoft.Network2件は最終観測でUnregisteringだが、ユーザー指示で解除完了待ちを省略して監視を終了した。登録状態41件の完全復元を主張するものではない。以前のノードは当時の履歴として保持する。",
+  "LatestVerificationStatus": "COMPLETED_PROVIDER_WAIT_OMITTED_PER_USER",
+  "Status": "COMPLETED_PROVIDER_WAIT_OMITTED_PER_USER",
+  "RecordedAt": "2026-11-30T02:25:57.589251+00:00",
+  "Scope": "Completed four-subscription main migration and two-subscription public procedure on Windows PowerShell7.5.4; owned resources removed and protected original settings verified. Remaining Network-provider wait omitted per user instruction2026-11-30.",
   "MigrationReplay": {
     "Result": "PASS",
     "Cases": [
@@ -5764,9 +5764,9 @@
     "Old84LinksNotClaimedAsCurrent": true
   },
   "LatestStaticVerification": {
-    "Status": "PASS_CURRENT_DOCS_AND_UNCHANGED_SOURCE_PROVIDER_RESTORATION_PENDING",
-    "ReviewedAtUtc": "2026-11-30T01:57:16.856042+00:00",
-    "SourceHeadBeforeDocsCommit": "476bb3fd6a0b7a0ab336b1162252ac51d833d9d0",
+    "Status": "PASS_FINAL_DOCUMENTS_AND_UNCHANGED_TESTED_CODE",
+    "ReviewedAtUtc": "2026-11-30T02:26:13.489179+00:00",
+    "SourceHeadBeforeDocsCommit": "37b65406590710bcfd1f28fb8b1f0bb01a0b35d4",
     "CurrentRuntimeCodeHashesMatchedActualFiles": 12,
     "LocalMarkdownLinks": 122,
     "LearningRanges": 33,
@@ -5776,11 +5776,13 @@
     "CurrentIntegrationTemplateRows": 81,
     "ProductionChecklistRows": 8,
     "AzureRequests": 0,
-    "PrivateReceiptSha256": "f2a1f23717e56d1c7177b4062caac436fd1fd7195f06faabfa70a68f0149f4e0",
+    "PrivateReceiptSha256": "2309a9afebef6f60d678653f26720e0f7e7fe38ce6cb4989ad7b4fb9e5ace9dd",
     "AllFourResourceGroupsAndResourcesZero": true,
     "CostQueryComplete": true,
-    "ProviderRestorationStillInProgress": true,
-    "ManagementAndPermissionBaselinePassed": true
+    "ManagementAndPermissionBaselinePassed": true,
+    "ProviderWaitOmittedPerUser": true,
+    "SourceAndFixtureUnchangedDuringCleanup": true,
+    "ProviderMonitoringActive": false
   },
   "PreviousLatestVerificationStatus": "FUNCTIONAL_TESTS_AND_BASELINE_PASS_ONE_PROVIDER_PENDING",
   "LatestIntegrationVerification20261128": {
@@ -6275,7 +6277,7 @@
     "Scope": "reading-versionをmigrationへ昇格した出荷構成の確認。Azureへの通信は試験用の応答に置き換えている。"
   },
   "LatestIntegrationVerification20261129": {
-    "Status": "FUNCTIONAL_AND_PHYSICAL_CLEANUP_PASS_PROVIDER_RESTORATION_PENDING",
+    "Status": "COMPLETED_PROVIDER_WAIT_OMITTED_PER_USER",
     "TestDateUtc": "2026-11-29",
     "EvidenceRecoveryDateUtc": "2026-11-30",
     "Runtime": "Windows / PowerShell7.5.4",
@@ -6711,8 +6713,7 @@
       "Explanation": "base1536 + guide8 + public5 - four byte-identical duplicates =1545 originals"
     },
     "Cleanup": {
-      "Status": "ALL4_PHYSICAL_ZERO_SOFT_BASELINE_PASS_PROVIDER_RESTORATION_PENDING",
-      "AllCleanupComplete": false,
+      "Status": "REQUIRED_CLEANUP_COMPLETE_PROVIDER_WAIT_OMITTED_PER_USER",
       "OriginalRolesToPreserve": 6,
       "OriginalRootPoliciesToPreserve": 3,
       "OriginalDeletedWorkspacesToPreserve": 3,
@@ -6720,7 +6721,10 @@
       "OnlyProvenOriginallyNotRegisteredAreUnregistered": true,
       "OriginallyUnregisteringBNetworkComputeRemainRegistered": true,
       "NewSubscriptionDRemainsEnabledAndEmpty": true,
-      "CompletionEvidence": null,
+      "CompletionEvidence": {
+        "PrivatePath": "/tmp/log-migration-final4-20261129/cleanup-readiness/cd-network-zero-before-unregister-01/user-stop-wait-01/WAIT_STOPPED_PER_USER_IMMUTABLE.json",
+        "Sha256": "109dace958b85231f31ba937b54ba8aed8a884ecb736c18d08bd40cf2a0daf66"
+      },
       "AllFourSubscriptionsEnabled": true,
       "AllFourResourceGroupsAndResourcesZero": true,
       "OriginalDeletedWorkspacesPreserved": 3,
@@ -6745,7 +6749,13 @@
         "Completed39Evidence": {
           "PrivatePath": "/tmp/log-migration-final4-20261129/cleanup-readiness/iam-mg-rp-scope-01/actual-provider39-01/COMPLETION_IMMUTABLE.json",
           "Sha256": "1ff907bc428b08a7e2c993b1da778f0f3ee2737533700f64fbe09df389d7fdf9"
-        }
+        },
+        "PendingCountMeaning": "Last saved state only; observer stopped per user, not a current-state claim.",
+        "LastObservedUtc": "2026-11-30T02:24:52.083214+00:00",
+        "WaitOmittedPerUser": true,
+        "ObserverStopped": true,
+        "AdditionalUnregisterPosts": 0,
+        "ReRegisterRequests": 0
       },
       "OriginalRolesPreserved": 6,
       "OriginalRootPoliciesPreserved": 3,
@@ -6757,7 +6767,13 @@
       "ManagementAndPermissionsCompletionEvidence": {
         "PrivatePath": "/tmp/log-migration-final4-20261129/cleanup-readiness/final-baseline-iam-policy-mg-readonly-01/FINAL_BASELINE_IAM_POLICY_MG_IMMUTABLE.json",
         "Sha256": "622c4f9b3e91ccad4bee0125a73f3916097ee3ebc092882c297e9e19a9b6739c"
-      }
+      },
+      "AllRequiredCleanupComplete": true,
+      "ProviderRegistrationBaselineFullyRestored": false,
+      "ProviderWaitRequired": false,
+      "ObserverStoppedPerUser": true,
+      "ObserverStoppedUtc": "2026-11-30T02:24:56.080444+00:00",
+      "CompletionScopeMeaning": "All user-required physical cleanup and protected settings checks passed. Waiting for last two Network unregistering states was explicitly omitted per user instruction; no claim that both became NotRegistered."
     },
     "Cost": {
       "Status": "FINAL_QUERY_PASS_NOT_FINAL_INVOICE",
@@ -6970,7 +6986,7 @@
         "Sha256": "63e8d7ed4275b4fbe7940d8b12924307af4805e00c432caa810505a9009d960b"
       }
     },
-    "OverallGoalComplete": false,
+    "OverallGoalComplete": true,
     "EvidencePrivateRoot": "/tmp/log-migration-final4-20261129",
     "CaseEvidenceKeys": {
       "R01": [
@@ -7041,7 +7057,8 @@
         "IT18Mapping",
         "IT18MappingRootReview"
       ]
-    }
+    },
+    "CompletionBasis": "All functional tests, evidence, resources, protected settings and cost query completed. User explicitly waived remaining Network-provider completion wait; observed pending states retained accurately."
   },
   "HistoricalTextMigration20261130": {
     "OldReportSha256": "a614c28b11fe0ce7e33fec1a0fe198acf545a250c88def0fc49bdb172c40c283",
