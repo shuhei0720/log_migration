@@ -38,6 +38,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Azureへログインできませんでした�
 
 ASE・Firewall・AKS・Application Gateway・Container Appsなども含む、デプロイスクリプトの広い構成を使います。Storageの4子サービス、SQL master、Foundry子プロジェクト、Web・Functionsのスロットも確認します。
 
+VM作成用の公開鍵は、次のコマンドが `test-environment/fixture.pub` から読み込みます。鍵の準備や入力は不要です。
+
 合意済みの除外は変えません。Code Signing・Bing・ExpressRouteは提供条件により省略し、Databricks・旧Redisもスクリプトの既定値で除外します。実際の作成対象と省略理由を、Planの一覧で確認します。
 
 ```powershell
@@ -48,7 +50,7 @@ $options = @{
     BudgetJPY = [decimal](Read-Host 'この試験の計画予算（円、正の数）')
     IncludeConditional = $true
     IncludeAse = $true
-    AdminSshPublicKey = '<ssh-ed25519またはssh-rsaで始まるSSH公開鍵>'
+    AdminSshPublicKey = (Get-Content -LiteralPath (Join-Path $repo 'test-environment/fixture.pub') -Raw).Trim()
     VmssSize = 'Standard_D2as_v7'      # 西日本で使うVMSSのサイズ
     LoadCount = 0
 }

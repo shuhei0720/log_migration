@@ -6,7 +6,7 @@ VM、ストレージアカウント、App Serviceなどを2つのサブスクリ
 
 ## 1. 作成先を指定する
 
-PowerShell 7と、Ownerとしてログイン済みのAzure CLIを使います。VM・VMSS・AKSの作成にはSSH公開鍵も必要です。
+PowerShell 7と、Ownerとしてログイン済みのAzure CLIを使います。実行例は同梱のテスト用公開鍵 `fixture.pub` を読み込みます。このテストではVMにログインしないため、秘密鍵は保管していません。
 
 `resource_types_fixture.ps1`先頭に指定します。
 
@@ -57,7 +57,7 @@ $options = @{
     BudgetJPY = 10000
     IncludeConditional = $true
     IncludeAse = $true
-    AdminSshPublicKey = '<SSH公開鍵>'
+    AdminSshPublicKey = (Get-Content -LiteralPath './fixture.pub' -Raw).Trim()
     LoadCount = 0
 }
 .\resource_types_fixture.ps1 -Action Plan @options
