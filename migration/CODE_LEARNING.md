@@ -37,7 +37,7 @@ CSVの1行を`$target`へ取り出し、そのサブスクリプションの作�
 
 `$storage.SkuName`をアカウントの`sku.name`へ入れます。新設時は同じ地域のZRSを優先し、非対応ならLRSを使います。再実行では記録した冗長性を使います。
 
-`Destinations`には、アカウント本体、Blobのバージョン管理、Defenderの無効化、ログの削除ルールを加えます。削除するのは、最終更新から1,095日を超えたappendBlobです。CSVにストレージ名がなければ、この繰り返しは実行しません。
+`Destinations`には、アカウント本体、Blobのバージョン管理、Defenderの無効化、ログの削除ルールを加えます。削除するのは、最終更新から1,095日を超えたappendBlobです。`LogDestination`が`Storage`でも`Log`でも、このストレージを用意します。`None`・空欄でストレージ名も空欄なら、この処理を飛ばします。
 
 **[126～137行](step1_copy.ps1#L126)｜`foreach ($tableName in @('Event', 'Syslog'))`、`totalRetentionInDays = 1095`**
 

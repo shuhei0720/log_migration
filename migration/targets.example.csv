@@ -1,6 +1,6 @@
 SubscriptionName,ResourceGroup,StorageAccount,WorkspaceName,LogDestination,VmLogDestination
 subscription-name-1,rg-pay-dev-monitor-01,stpaydevarchjpe01,log-pay-dev-archive-01,Storage,Log
-subscription-name-2,rg-order-dev-monitor-01,,log-order-dev-archive-01,Log,None
+subscription-name-2,rg-order-dev-monitor-01,storderdevarchjpe01,log-order-dev-archive-01,Log,None
 subscription-name-3,rg-web-dev-monitor-01,,log-web-dev-archive-01,None,Log
 subscription-name-4,rg-batch-dev-monitor-01,stbatchdevarchjpe01,log-batch-dev-archive-01,Storage,
 subscription-name-5,rg-audit-dev-monitor-01,stauditdevarchjpe01,log-audit-dev-archive-01,None,None

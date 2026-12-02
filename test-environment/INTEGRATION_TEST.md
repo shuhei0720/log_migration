@@ -100,8 +100,8 @@ foreach ($scenario in @('rb1', 'n01')) {
     Copy-Item (Join-Path $repo 'migration/*.ps1') $casePath
     $diagnostic1 = if ($scenario -eq 'rb1') { 'Log' } else { 'Storage' }
     $diagnostic2 = if ($scenario -eq 'rb1') { 'Storage' } else { 'Log' }
-    $storage1 = if ($diagnostic1 -eq 'Storage') { "lm${run}jpe${scenario}a" } else { '' }
-    $storage2 = if ($diagnostic2 -eq 'Storage') { "lm${run}jpe${scenario}b" } else { '' }
+    $storage1 = "lm${run}jpe${scenario}a"
+    $storage2 = "lm${run}jpe${scenario}b"
     @"
 SubscriptionName,ResourceGroup,StorageAccount,WorkspaceName,LogDestination,VmLogDestination
 $subscription1,rg-lm-$run-$scenario-a,$storage1,log-$run-$scenario-a,$diagnostic1,Log
@@ -110,7 +110,7 @@ $subscription2,rg-lm-$run-$scenario-b,$storage2,log-$run-$scenario-b,$diagnostic
 }
 ```
 
-Logへ送る行のStorageAccountは空欄です。不要なStorageを作らないためです。実行後はcommon設定・CSV・作業記録を変更しません。
+どちらのSubにもストレージアカウントとLog Analyticsを用意します。診断ログは各行の`LogDestination`で指定した先に送ります。実行後はcommon設定・CSV・作業記録を変更しません。
 
 ## 4. 順番に実行する
 

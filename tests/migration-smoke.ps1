@@ -2566,7 +2566,27 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
             Assert-Replay ($global:ProceduralFixture.SleepCalls -eq 0) '不明な状態で無期限に待機しない'
         }
     }
-    Invoke-ReplayCase 'Storageの事前登録は保存先不要と既存再利用の場合には行わない' -Diagnostic 'Log' -Vm 'None' -Body {
+    Invoke-ReplayCase 'Log宛てでもStorage名が必要で、未指定のSubだけを変更前に止める' -Diagnostic 'Log' -Vm 'None' -Body {
+        $row = $global:ProceduralFixture.Rows[0]
+        $storageName = $row.StorageAccount
+        $row.StorageAccount = ''
+        Write-FixtureCsv
+        Invoke-ReplayStep precheck -ExpectFailure
+        $results = Import-Csv (Join-Path $global:ProceduralFixture.Repository 'precheck_results.csv')
+        Assert-Replay (@($results | Where-Object { $_.Result -eq 'NG' -and $_.Reason -like '*StorageAccount*' }).Count -eq 1) 'ストレージ名を記入するSubが分かる'
+        Invoke-ReplayStep copy -ExpectFailure
+        $subscription = $global:ProceduralFixture.Subscriptions[0]
+        Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object Id -like "/subscriptions/$subscription/*").Count -eq 0) '名前のないSubには書き込まない'
+        $row.StorageAccount = $storageName
+        Write-FixtureCsv
+        Invoke-ReplayStep copy
+        foreach ($sub in $global:ProceduralFixture.Subscriptions) {
+            $ids = Get-FixtureIds $sub
+            Assert-Replay ($global:ProceduralFixture.Resources.ContainsKey($ids.Workspace) -and $global:ProceduralFixture.Resources.ContainsKey($ids.Storage)) '両SubにLAWとストレージがそろう'
+        }
+        Invoke-ReplayStep verify
+    }
+    Invoke-ReplayCase 'Storageの事前登録は保存先不要と既存再利用の場合には行わない' -Diagnostic 'None' -Vm 'None' -Body {
         foreach ($subscription in $global:ProceduralFixture.Subscriptions) {
             $global:ProceduralFixture.UnregisteredProviders["/subscriptions/$subscription/providers/Microsoft.Storage"] = 'NotRegistered'
         }

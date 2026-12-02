@@ -59,7 +59,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |Sub2のDCR自身の診断設定|`dcr-<run>-rb1-b`のID配下にsetByAzurePlatformTeamが存在し、allLogsだけ有効、メトリックは無効。DCRと同地域のStorage IDへ送る|未実施|
 |Sub2の新DCRと関連付け|作成した`dcr-<run>-rb1-b`がCSVのResourceGroup内に存在し、そのIDを各VM・VMSSが参照する|未実施|
 |Sub2の適用除外|recordsにある3つの適用除外IDが存在し、適用先ID・除外ポリシー・期限がrecordsの移行後の値と一致する|未実施|
-|両Subの保存先|CSVのResourceGroup内にWorkspaceNameのLog AnalyticsとEvent・Syslogテーブルが存在する。StorageAccountを指定したSubでは、recordsに記録された地域別Storageも存在する|未実施|
+|両Subの保存先|CSVのResourceGroup内にWorkspaceNameのLog AnalyticsとEvent・Syslogテーブルが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する|未実施|
 
 <a id="t04"></a>
 ## T04：削除前に両Subを切り戻す
@@ -75,7 +75,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |追加したDCR関連付け|VM・VMSSに`dcr-<run>-rb1-a`・`dcr-<run>-rb1-b`を参照する関連付けが存在しない|未実施|
 |移行先DCR本体|`dcr-<run>-rb1-a`・`dcr-<run>-rb1-b`がCSVのResourceGroup内に存在する。今回作成した本体はrecordsのBody、作業前からあった本体はBeforeの内容と一致する|未実施|
 |適用除外|今回作った指定名の適用除外が存在しない。作業前からあったものは適用先ID・除外ポリシー・期限が作業前に保存した値と一致する|未実施|
-|保存先|CSVのResourceGroup内にWorkspaceNameのLog AnalyticsとEvent・Syslogテーブルが存在する。StorageAccountを指定したSubでは、recordsに記録された地域別Storageも存在する|未実施|
+|保存先|CSVのResourceGroup内にWorkspaceNameのLog AnalyticsとEvent・Syslogテーブルが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する|未実施|
 
 <a id="t05"></a>
 ## T05：正常に移行し、旧設定を削除する
@@ -130,7 +130,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |追加したDCR関連付け|VM・VMSSに`dcr-<run>-n01-a`・`dcr-<run>-n01-b`を参照する関連付けが存在しない|未実施|
 |移行先DCR本体|`dcr-<run>-n01-a`・`dcr-<run>-n01-b`がCSVのResourceGroup内に存在する。今回作成した本体はrecordsのBody、作業前からあった本体はBeforeの内容と一致する|未実施|
 |適用除外|今回作った指定名の適用除外が存在しない。作業前からあったものは適用先ID・除外ポリシー・期限が作業前に保存した値と一致する|未実施|
-|保存先と旧DCR本体|CSVのLog AnalyticsとEvent・Syslogが存在する。StorageAccountを指定したSubでは、recordsに記録された地域別Storageも存在する。旧DCR2本のID・収集条件・送信先IDが作業前に保存した値と一致する|未実施|
+|保存先と旧DCR本体|CSVのLog AnalyticsとEvent・Syslogが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する。旧DCR2本のID・収集条件・送信先IDが作業前に保存した値と一致する|未実施|
 |既存VNetとサブネット|アドレス空間・サブネット範囲・委任・NSG・ルートテーブルが作業前に保存した値と一致する|未実施|
 
 <a id="destination-details"></a>
@@ -138,7 +138,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 
 T02とT05の削除前に、それぞれこの表を複写して判定します。[Azure設定の確認方法](INTEGRATION_TEST.md#check-portal)を使います。各SubのCSVにあるResourceGroup内で、WorkspaceNameのLog Analyticsを確認します。StorageはStorageAccountの`jpe`を地域略称へ置き換えた実名で、recordsに保存されたIDが存在することを確認します。
 
-Storageの項目は、CSVのStorageAccountを指定したSubだけ判定します。空欄のSubは対象なしとします。
+診断ログをLog Analyticsへ送るSubでも、以下のストレージの項目をすべて確認します。
 
 |確認項目|合格条件|判定|
 |---|---|---|

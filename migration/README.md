@@ -52,14 +52,16 @@ Copy-Item .\migration\targets.example.csv .\migration\targets.csv
 |---|---|
 |`SubscriptionName`|サブスクリプションID、または一意に決まる名前|
 |`ResourceGroup`|保存先を入れるリソースグループ名。必須|
-|`StorageAccount`|`jpe`を1か所含む、小文字英数字3～24文字の名前。診断ログの送り先が`Storage`なら必須|
+|`StorageAccount`|`jpe`を1か所含む、小文字英数字3～24文字の名前。`LogDestination`が`Storage`または`Log`なら必須|
 |`WorkspaceName`|移行先のLog Analyticsワークスペースの名前。必須|
 |`LogDestination`|診断ログの送り先。`Storage`・`Log`・`None`・空欄から選ぶ|
-|`VmLogDestination`|`Log`ならVMログ用の新DCRと関連付けを作る。`None`・空欄なら作らない。送信先はLog Analytics固定|
+|`VmLogDestination`|`Log`なら、指定の旧DCRに関連付けられたVM・VMSSがある場合だけ、新DCRと関連付けを作る。送信先はLog Analytics。`None`・空欄なら作らない|
 
 6列すべてが必要です。列の欠落はエラーにし、値を空欄にする指定と区別します。
 
-`None`・空欄の側は新しい送信設定を作らず、step3で旧設定を外して送信を終了します。**保存先は用意します。** Log Analyticsはすべての行、ストレージアカウントは名前がある行が対象です。ストレージの配置先地域が0件なら、東日本に1つ用意します。
+旧版でstep1を開始済みなら、再開には当時のCSVをそのまま使います。その作業は記録済みの保存先で続行します。
+
+`None`・空欄の側は新しい送信設定を作らず、step3で旧設定を外して送信を終了します。**Log Analyticsは全行で用意します。** ストレージアカウントは`LogDestination`が`Storage`・`Log`なら必ず用意します。`None`・空欄なら、ストレージ名を記入した行だけが対象です。ストレージの配置先地域が0件なら、東日本に1つ用意します。
 
 ### 作成先と既存の保存先を確認する
 

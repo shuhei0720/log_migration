@@ -572,6 +572,10 @@ function Get-MigrationPlan {
 
     # リソースグループは既存でも利用する。地域が違う場合は、設定を変更する前に止める。
     if (-not $OnlyOldSettings) {
+        # Log宛てでもストレージを用意する。旧版で開始した作業は記録済みの保存先で再開する。
+        if (-not $Record -and $Target.LogDestination -eq 'Log' -and -not $Target.StorageAccount) {
+            throw 'Log宛てでも保存用ストレージを作成します。CSVのStorageAccountに東日本用の名前（jpeを含む）を指定してください。'
+        }
         $existingGroup = Invoke-ArmRequest $resourceGroupId -ApiVersion $apiVersions.Group -Optional -Wait
         if ($existingGroup -and ($existingGroup.location -replace '\s', '') -ne $location) {
             throw "既存リソースグループの地域が予定と異なります: $resourceGroupId"
