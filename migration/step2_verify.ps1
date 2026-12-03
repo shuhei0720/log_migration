@@ -22,11 +22,22 @@ foreach ($target in $targets) {
         # 2. 現在の旧設定を作業記録と比べ、記録にない追加や値の変更をNGにする。
         # ---
         # step3の再実行にも使うため、すでに削除した旧設定はNGにしない。
+        $currentOldIds = @{}
         foreach ($current in $currentPlan.OldSettings) {
+            $currentOldIds[$current.Id] = $true
             $saved = @($record.OldSettings | Where-Object Id -eq $current.Id)
             if ($saved.Count -ne 1 -or -not (Test-Configuration $current.Body $saved[0].Body -Exact)) {
                 throw "記録後に増えた旧設定か、変更された旧設定です: $($current.Id)"
             }
+        }
+        if ($PassThru) {
+            # step3の削除前だけ、残っている旧設定のロックを調べる。一覧に出なくなった設定はIDで確認する。
+            $deleteIds = foreach ($old in $record.OldSettings) {
+                if ($currentOldIds.ContainsKey($old.Id) -or (Invoke-ArmRequest -Resource $old -Optional)) {
+                    $old.Id
+                }
+            }
+            Assert-NoMigrationLock -SubscriptionId $subscriptionId -ResourceIds $deleteIds
         }
         # ---
         # 3. 保存先・新送信設定・適用除外をAzureから取得し、記録の設定値（Body）と比べる。

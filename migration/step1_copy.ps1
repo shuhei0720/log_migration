@@ -5,7 +5,7 @@ $failures = @()
 $null = New-Item $recordDirectory -ItemType Directory -Force
 
 # ---
-# 1. 前回の作業記録を読み、現在の旧設定・作成先・ポリシーを確認する。
+# 1. 前回の作業記録を読み、現在の旧設定・作成先・ポリシー・対象に効くロックを確認する。
 # 名前確認に必要なMicrosoft.Storageは、この段階で利用登録する。再実行では環境とCSVも照合する。
 # ---
 foreach ($target in $targets) {
@@ -20,8 +20,7 @@ foreach ($target in $targets) {
         # 適用除外・保存先・DCR・診断設定を$planへまとめる。この段階ではAzureを変更しない。
         # ---
         foreach ($assignment in $policyAssignments) {
-            $assignmentName = ($assignment.Id -split '/')[-1]
-            $exemptionId = "/subscriptions/$subscriptionId/providers/Microsoft.Authorization/policyExemptions/log-migration-$environment-$assignmentName"
+            $exemptionId = "/subscriptions/$subscriptionId$($assignment.ExemptionPath)"
             $plan.NewSettings += @{
                 Id = $exemptionId
                 Kind = 'Exemption'
@@ -86,12 +85,12 @@ foreach ($target in $targets) {
                 }
             }
             $plan.Destinations += @{
-                Id = "$storageId/blobServices/default"
+                Id = "$storageId/$($storageSettingPaths.Blob)"
                 Kind = 'Blob'
                 Body = @{ properties = @{ isVersioningEnabled = $true } }
             }
             $plan.Destinations += @{
-                Id = "$storageId/managementPolicies/default"
+                Id = "$storageId/$($storageSettingPaths.Lifecycle)"
                 Kind = 'Lifecycle'
                 Body = @{
                     properties = @{
@@ -110,7 +109,7 @@ foreach ($target in $targets) {
                 }
             }
             $plan.Destinations += @{
-                Id = "$storageId/providers/Microsoft.Security/defenderForStorageSettings/current"
+                Id = "$storageId/$($storageSettingPaths.Defender)"
                 Kind = 'Defender'
                 Body = @{
                     properties = @{
@@ -123,7 +122,7 @@ foreach ($target in $targets) {
 
         # 新しいLog Analyticsで、Event・Syslogを合計1,095日保持にする。
         # 旧DCRの関連付けがない場合や、VMログの送信を省略する場合も設定する。
-        foreach ($tableName in @('Event', 'Syslog')) {
+        foreach ($tableName in $plan.Discovery.TableNames) {
             $plan.Destinations += @{
                 Id = "$($Target.WorkspaceId)/tables/$tableName"
                 Kind = 'Table'

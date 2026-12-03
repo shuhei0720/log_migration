@@ -10,7 +10,7 @@
 
 2行目の`$ErrorActionPreference = 'Stop'`で、`common.ps1`を読めなかったときに停止させます。他の実行スクリプトも同じ指定です。
 
-3行目の`.`で`common.ps1`を読み込みます。[環境の指定](common.ps1#L9)と[CSVの読込み](common.ps1#L475)が実行され、移行するサブスクリプションの一覧が`$targets`に入ります。CSVの6列を検査し、サブスクリプション名からIDを調べます。ストレージ名があれば、地域略称も取得します。
+3行目の`.`で`common.ps1`を読み込みます。[環境の指定](common.ps1#L9)と[CSVの読込み](common.ps1#L481)が実行され、移行するサブスクリプションの一覧が`$targets`に入ります。CSVの6列を検査し、サブスクリプション名からIDを調べます。ストレージ名があれば、地域略称も取得します。
 
 失敗をためる`$failures`と、作業記録の保存フォルダも作ります。関数の中の処理は、呼び出すまで動きません。
 
@@ -18,20 +18,20 @@
 
 CSVの1行を`$target`へ取り出し、そのサブスクリプションの作業を始めます。
 
-- `Read-MigrationRecord`で前回の作業記録を読み、`$record`へ入れます。初回は記録がないため`$null`です。[Read-MigrationRecordのDESCRIPTION](common.ps1#L433)
-- `Get-MigrationPlan`で現在の旧設定と作成先を調べます。`$plan.OldSettings`には旧診断設定・旧DCR関連付けのIDと設定値、`Discovery`には新設定の作成先IDと地域が入ります。[Get-MigrationPlanのDESCRIPTION](common.ps1#L535)
+- `Read-MigrationRecord`で前回の作業記録を読み、`$record`へ入れます。初回は記録がないため`$null`です。[Read-MigrationRecordのDESCRIPTION](common.ps1#L439)
+- `Get-MigrationPlan`で現在の旧設定と作成先を調べます。`$plan.OldSettings`には旧診断設定・旧DCR関連付けのIDと設定値、`Discovery`には新設定の作成先IDと地域が入ります。[Get-MigrationPlanのDESCRIPTION](common.ps1#L541)
 
-名前確認に必要な`Microsoft.Storage`が未登録なら、この呼び出しで登録して完了を待ちます。
+対象サブスクリプションのロック一覧を取得し、各ロックの設定先と移行対象のIDを比べます。たとえば、ストレージアカウントに付いたロックは、そのBlobサービスの診断設定にも効きます。対象にロックがなければ、名前確認に必要な`Microsoft.Storage`の利用登録へ進みます。[Assert-NoMigrationLockのDESCRIPTION](common.ps1#L972)
 
 以降のコードで、この調査結果に「Azureへ渡す設定値」を加えます。
 
-**[22～57行](step1_copy.ps1#L22)｜`$plan.NewSettings += @{`、`$plan.Destinations += @{`**
+**[22～56行](step1_copy.ps1#L22)｜`$plan.NewSettings += @{`、`$plan.Destinations += @{`**
 
 ポリシーの適用除外（Waiver）を`NewSettings`へ、リソースグループとLog Analyticsを`Destinations`へ追加します。各項目の`Id`は作成先、`Kind`は設定の種類、`Body`はAzureへ送る設定値です。ここでは設定値を組み立てるだけで、Azureへは書き込みません。
 
 適用除外は3つ作ります。先頭2つはポリシー割り当て全体、3つ目は指定した12個の参照IDを除外します。Log Analyticsの保持期間は90日です。新しい送信設定を作らない指定でも、保存先は作成します。
 
-**[61～122行](step1_copy.ps1#L61)｜`$storageIds[$storageLocation] = $storageId`、`name = 'log-append-1095'`**
+**[60～121行](step1_copy.ps1#L60)｜`$storageIds[$storageLocation] = $storageId`、`name = 'log-append-1095'`**
 
 `$storageIds`に、地域とストレージアカウントのIDを組にして入れます。後で診断設定を作るときに、この辞書から同じ地域の送り先を選びます。`LogDestination=Storage`なら、移行先のLog Analytics自身の送り先も必要なため、`$location`のストレージも含みます。
 
@@ -39,23 +39,23 @@ CSVの1行を`$target`へ取り出し、そのサブスクリプションの作�
 
 `Destinations`には、アカウント本体、Blobのバージョン管理、Defenderの無効化、ログの削除ルールを加えます。削除するのは、最終更新から1,095日を超えたappendBlobです。`LogDestination`が`Storage`でも`Log`でも、このストレージを用意します。`None`・空欄でストレージ名も空欄なら、この処理を飛ばします。
 
-**[126～137行](step1_copy.ps1#L126)｜`foreach ($tableName in @('Event', 'Syslog'))`、`totalRetentionInDays = 1095`**
+**[125～136行](step1_copy.ps1#L125)｜`foreach ($tableName in $plan.Discovery.TableNames)`、`totalRetentionInDays = 1095`**
 
-Event・Syslogテーブルを合計1,095日保持にする値を`Destinations`へ追加します。旧DCRの関連付けがなくても、`VmLogDestination`が`None`・空欄でも用意します。作業前からあるLog Analyticsのテーブルを変更しないよう、この後の処理で作成済みテーブルを対象から外します。
+Event・Syslogテーブルを合計1,095日保持にする値を`Destinations`へ追加します。旧DCRの関連付けがなくても、`VmLogDestination`が`None`・空欄でも用意します。既存のLog Analyticsを再利用する場合、`Discovery.TableNames`には未作成のテーブルだけが入ります。
 
-**[140～198行](step1_copy.ps1#L140)｜`$dcrBody.properties.dataSources`、`foreach ($association in $plan.Discovery.Associations)`**
+**[139～197行](step1_copy.ps1#L139)｜`$dcrBody.properties.dataSources`、`foreach ($association in $plan.Discovery.Associations)`**
 
 DCR（データ収集ルール）は、VM・VMSSから集めるログと保存先を指定します。`Discovery.Dcr`があれば、`dataSources`に収集内容、`destinations`に保存先、`dataFlows`にログと送り先の対応を書きます。WindowsイベントとSyslogの収集条件は固定値です。
 
 旧DCRにつながっていたVM・VMSSと、新DCRとの関連付けも作り、`NewSettings`へ入れます。`VmLogDestination=Log`ならCSVのLog Analyticsへ送る設定を作ります。`None`・空欄ならDCRも新しい関連付けも作りません。
 
-**[202～214行](step1_copy.ps1#L202)｜`$reusedParents`、`$destination.Reuse = $true`**
+**[201～213行](step1_copy.ps1#L201)｜`$reusedParents`、`$destination.Reuse = $true`**
 
 `Discovery.ReusedDestinations`には、作業前から存在し、IDと地域が一致する保存先が入っています。その親リソースには`Reuse=true`を付け、`Body`を地域だけにします。後の作成処理では、存在と地域を確認して書き込みを省きます。
 
 既存ストレージの子設定と、既存Log Analyticsの作成済みEvent・Syslogテーブルは、一覧から外して変更しません。未作成のテーブルだけを残します。このスクリプトが前回作成した保存先は再利用扱いにせず、引き続き作成時の設定値で確認します。
 
-**[219～271行](step1_copy.ps1#L219)｜`$diagnosticBody = @{`、`$storageIds[$diagnostic.Location]`**
+**[218～270行](step1_copy.ps1#L218)｜`$diagnosticBody = @{`、`$storageIds[$diagnostic.Location]`**
 
 `OldId`がある対象では、旧診断設定のログとメトリックをコピーします。移行先のLog AnalyticsとDCR自身は`OldId`が空で、`allLogs`だけを有効にする設定値を作ります。Log AnalyticsはAzureが返す無効の`audit`も指定します。DCRは`audit`に対応しないため指定しません。どちらも`AllMetrics`は無効です。
 
@@ -63,51 +63,51 @@ DCR（データ収集ルール）は、VM・VMSSから集めるログと保存�
 
 `LogDestination`が`None`・空欄なら、`Discovery.Diagnostics`は空です。新しい診断設定は作りません。
 
-**[274～298行](step1_copy.ps1#L274)｜`$setting.Before =`、`$plan.Remove('Discovery')`**
+**[273～297行](step1_copy.ps1#L273)｜`$setting.Before =`、`$plan.Remove('Discovery')`**
 
 適用除外・DCR・関連付けの現在値を、切り戻し用の`Before`へ入れます。まだ存在しなければ`$null`です。再実行しても最初の値を残します。
 
 変更前の値があれば、DCRのタグや関連付けの説明など、今回変更しない項目を新設定にも残します。作成先を決めるために使った`Discovery`は、計画から外します。
 
-**[304～340行](step1_copy.ps1#L304)｜`$recordChanged = -not $record`、`[IO.File]::WriteAllText`**
+**[303～339行](step1_copy.ps1#L303)｜`$recordChanged = -not $record`、`[IO.File]::WriteAllText`**
 
 前回の記録と、今回調べたID・設定値を比べます。記録した旧設定が消えた、または値が変わった場合は、そのサブスクリプションの作業を止めます。同じIDに作成する設定値が前回と違う場合も止め、新しく見つかったIDだけを追記します。初回は`$plan`をそのまま記録にします。
 
 JSONを一時ファイルに書き終えてから、作業記録のファイルと置き換えます。書込みに失敗しても前回の記録を残すためです。保存後に適用除外や保存先の変更へ進みます。
 
-**[346～369行](step1_copy.ps1#L346)｜`$resources = @($record.NewSettings`、`$providersReady`**
+**[345～368行](step1_copy.ps1#L345)｜`$resources = @($record.NewSettings`、`$providersReady`**
 
 `$resources`へ、適用除外、保存先と保持期間、DCRと関連付けの順に設定を並べます。適用除外3件を作成・照合してから保存先へ進みます。新診断設定は、この一覧の処理後に作成します。
 
 保存先とDCRに必要なサービスの登録状態を確認します。Storage以外の未登録サービスは、この段階で登録して完了を待ちます。`$providersReady`は、同じサブスクリプションでこの確認を繰り返さないための印です。
 
-**[370～402行](step1_copy.ps1#L370)｜`$currentBody = Get-WritableBody`、`$matched = Test-Configuration`**
+**[369～401行](step1_copy.ps1#L369)｜`$currentBody = Get-WritableBody`、`$matched = Test-Configuration`**
 
 `Reuse=true`なら存在と地域だけを確認し、書き込まず次へ進みます。それ以外は、Azureの現在値を作業記録の`Body`と比べます。同じなら`continue`で次へ進みます。今回作成したリソースグループは存在を、テーブルは日数とテーブル単位での保持期間指定を確認します。
 
-通信は[Invoke-ArmRequestのDESCRIPTION](common.ps1#L111)、Azureの応答から比較する項目を取り出す処理は[Get-WritableBodyのDESCRIPTION](common.ps1#L345)、値の比較は[Test-ConfigurationのDESCRIPTION](common.ps1#L258)を参照します。
+通信は[Invoke-ArmRequestのDESCRIPTION](common.ps1#L117)、Azureの応答から比較する項目を取り出す処理は[Get-WritableBodyのDESCRIPTION](common.ps1#L351)、値の比較は[Test-ConfigurationのDESCRIPTION](common.ps1#L264)を参照します。
 
 更新が必要なら、`Body`をコピーして`$body`へ入れます。送信するコピーを加工し、作業記録の値は変えません。
 
-**[406～442行](step1_copy.ps1#L406)｜`$body.properties.networkAcls =`、`$method = 'Patch'`**
+**[405～441行](step1_copy.ps1#L405)｜`$body.properties.networkAcls =`、`$method = 'Patch'`**
 
 このスクリプトが作成した保存先を再実行で補修する際は、IP・VNetの許可規則やLog Analyticsの他の`features`を残します。ストレージの冗長性が記録と違えば、変更せず停止します。ログ削除ルールは`log-append-1095`だけを入れ替え、他のルールは残します。
 
 今回作成したLog Analyticsやテーブルを再実行で補修するときは、変更項目だけを`PATCH`で送ります。テーブルの列定義を残すためです。作業前からある再利用先は変更しません。
 
-**[445～469行](step1_copy.ps1#L445)｜`while ($true)`、`-Method $method -Body $body`**
+**[444～468行](step1_copy.ps1#L444)｜`while ($true)`、`-Method $method -Body $body`**
 
 設定値を`PUT`または`PATCH`で送り、Azureから読み直して作業記録の値と比べます。Event・Syslogテーブルの反映待ちでDCRを作れない場合は、10秒待って再送します。
 
 このループが待つのは、その反映遅れだけです。他の失敗は外側の`catch`へ渡し、そのサブスクリプションの残りの処理を止めます。
 
-**[475～513行](step1_copy.ps1#L475)｜`$diagnostics | ForEach-Object -Parallel`、`return $result`**
+**[474～512行](step1_copy.ps1#L474)｜`$diagnostics | ForEach-Object -Parallel`、`return $result`**
 
 保存先を作成した後、新診断設定を最大5件同時に作ります。同じID・設定値なら作成を省き、設定がなければ作って読み直します。同名で値が異なる設定は変更せず、失敗として扱います。
 
 並列処理へは共通ファイルと認証情報を渡します。結果を`$copied`へ集め、失敗したID・理由・作成したい設定値を`$failures`へ加えます。
 
-**[515～537行](step1_copy.ps1#L515)｜`$failurePath = Join-Path $PSScriptRoot`、`Export-Csv`**
+**[514～536行](step1_copy.ps1#L514)｜`$failurePath = Join-Path $PSScriptRoot`、`Export-Csv`**
 
 調査や記録の保存で止まった理由も`$failures`へ加えます。失敗があれば`copy_failures.csv`へ出してエラーで終了し、すべて成功すれば前回の失敗CSVを削除します。
 
@@ -119,17 +119,17 @@ JSONを一時ファイルに書き終えてから、作業記録のファイル�
 
 `common.ps1`を読み、CSVの各サブスクリプションの作業記録を取得します。記録がなければNGです。続いて現在の旧診断設定・旧DCR関連付けを調べ、`$currentPlan`へ入れます。
 
-`-OnlyOldSettings`は、作成前の検査や利用登録をせず、旧設定だけを調べる指定です。[Get-MigrationPlanのDESCRIPTION](common.ps1#L535)
+`-OnlyOldSettings`は、作成前の検査や利用登録をせず、旧設定だけを調べる指定です。[Get-MigrationPlanのDESCRIPTION](common.ps1#L541)
 
-**[25～30行](step2_verify.ps1#L25)｜`foreach ($current in $currentPlan.OldSettings)`**
+**[26～41行](step2_verify.ps1#L26)｜`foreach ($current in $currentPlan.OldSettings)`**
 
-現在の旧設定を、作業記録のID・設定値と比べます。記録にない設定や、値が変わった設定があればNGです。削除後の再実行にも使うため、旧設定が消えているだけではNGにしません。
+現在の旧設定を、作業記録のID・設定値と比べます。記録にない設定や、値が変わった設定があればNGです。step3から呼ばれたときは、削除が残っている旧設定のロックも調べます。削除済みの旧設定は、再実行の妨げになりません。
 
-**[35～65行](step2_verify.ps1#L35)｜`@($record.Destinations) + @($record.NewSettings)`**
+**[46～76行](step2_verify.ps1#L46)｜`@($record.Destinations) + @($record.NewSettings)`**
 
 作業記録にある保存先と新設定をAzureから取得し、`Body`と比べます。再利用する保存先の`Body`は地域だけなので、既存の保持期間やセキュリティ設定は比較しません。結果は`$results`へ入れ、NGがあっても残りを確認します。NGの結果には、手動で設定するときに使う作成値も残します。
 
-**[66～91行](step2_verify.ps1#L66)｜`$records += $record`、`if ($PassThru)`**
+**[77～102行](step2_verify.ps1#L77)｜`$records += $record`、`if ($PassThru)`**
 
 すべての結果を`verify_results.csv`へ出し、NGがあればエラーで終了します。`-PassThru`を付けた場合は、全件OKのときだけ作業記録を返します。step3はこの記録を受け取って削除します。step2はAzureの設定を変更しません。
 
@@ -155,15 +155,15 @@ step2が全件OKの場合だけ、作業記録を`$records`へ受け取って削
 
 **[1～26行](step4_final_check.ps1#L1)｜`$targets`、`Read-MigrationRecord`**
 
-`common.ps1`から設定値・関数・CSVの対象一覧を読みます。サブスクリプションごとに記録を取得し、環境とCSVが保存時と同じか確認します。使える記録がなければNGを残し、次のサブスクリプションへ進みます。[Read-MigrationRecordのDESCRIPTION](common.ps1#L433)
+`common.ps1`から設定値・関数・CSVの対象一覧を読みます。サブスクリプションごとに記録を取得し、環境とCSVが保存時と同じか確認します。使える記録がなければNGを残し、次のサブスクリプションへ進みます。[Read-MigrationRecordのDESCRIPTION](common.ps1#L439)
 
 **[29～53行](step4_final_check.ps1#L29)｜`$currentPlan`、`-notin $record.OldSettings.Id`**
 
-旧ワークスペース宛ての診断設定と旧DCR関連付けを探し直します。記録にないIDが見つかったら、移行後に残っている旧送信としてNGにします。調査に失敗した場合もNGを残し、そのサブスクリプションの次の確認は続けます。[Get-MigrationPlanのDESCRIPTION](common.ps1#L535)
+旧ワークスペース宛ての診断設定と旧DCR関連付けを探し直します。記録にないIDが見つかったら、移行後に残っている旧送信としてNGにします。調査に失敗した場合もNGを残し、そのサブスクリプションの次の確認は続けます。[Get-MigrationPlanのDESCRIPTION](common.ps1#L541)
 
 **[55～99行](step4_final_check.ps1#L55)｜`$isOldSetting`、`Test-Configuration`**
 
-旧設定と、保存先・新送信設定・適用除外の現在値をAzureから読みます。`$isOldSetting`は、そのIDが旧設定の一覧にあるかを表します。旧設定は存在すればNGです。新設RGは存在だけ、再利用した保存先は存在と地域、それ以外は`Body`の設定値を確認します。[Test-ConfigurationのDESCRIPTION](common.ps1#L258)
+旧設定と、保存先・新送信設定・適用除外の現在値をAzureから読みます。`$isOldSetting`は、そのIDが旧設定の一覧にあるかを表します。旧設定は存在すればNGです。新設RGは存在だけ、再利用した保存先は存在と地域、それ以外は`Body`の設定値を確認します。[Test-ConfigurationのDESCRIPTION](common.ps1#L264)
 
 1件の取得失敗や不一致でループを止めず、`$result`と`$reason`へ結果を入れます。`$expectedText`には、旧設定なら「存在しない」、それ以外なら予定の設定値を入れ、CSVの1行にします。
 
@@ -177,23 +177,23 @@ step2が全件OKの場合だけ、作業記録を`$records`へ受け取って削
 
 先頭でエラー時の停止を指定します。`common.ps1`を読めなければ、サブスクリプションの処理へ進みません。
 
-`records/<環境>/`のJSONから、切り戻すサブスクリプションを選びます。`-SubscriptionIds`を省略すると全件、指定するとそのIDの記録だけを使います。指定IDが空・重複・記録にない場合は、対象を選ぶ段階で止めます。CSVは読みません。[Read-MigrationRecordのDESCRIPTION](common.ps1#L433)
+`records/<環境>/`のJSONから、切り戻すサブスクリプションを選びます。`-SubscriptionIds`を省略すると全件、指定するとそのIDの記録だけを使います。指定IDが空・重複・記録にない場合は、対象を選ぶ段階で止めます。CSVは読みません。[Read-MigrationRecordのDESCRIPTION](common.ps1#L439)
 
 記録を1件ずつ読み、ファイル名のSub IDや、今回指定した環境と一致するか確認します。設定IDも、そのSubに属するものだけを許可します。読めない記録や不一致は`$failures`へ入れ、そのSubを処理対象から外します。
 
-**[58～83行](rollback.ps1#L58)｜`$matchesBody`、`$matchesBefore`**
+**[58～93行](rollback.ps1#L58)｜`$matchesBody`、`$matchesBefore`**
 
 旧設定の`Body`は削除前の値です。新設定では、`Body`が今回の作成値、`Before`が作業開始前の値です。現在値が`Body`・`Before`のどちらとも違う、またはAzureから取得できない場合は、そのSubを`$failedSubscriptions`へ入れます。このSubは変更せず、ほかのSubの確認と切り戻しを続けます。設定が消えている場合は許可します。
 
-今回作成したDCR本体と、元からあった適用除外は切り戻しでも残すため、この比較から外します。サービスの利用登録も解除しません。
+復元・削除が残っている設定にロックがあれば、そのSubを保留します。すでに元の状態に戻った設定は、ロック確認の対象から外します。今回作成したDCR本体と、元からあった適用除外は切り戻しでも残します。
 
-**[89～158行](rollback.ps1#L89)｜`foreach ($phase in @('Old', 'New'))`、`$expectedBody = $setting.Body`**
+**[99～168行](rollback.ps1#L99)｜`foreach ($phase in @('Old', 'New'))`、`$expectedBody = $setting.Body`**
 
 `$phase`はOld→Newの順です。確認できたSubの旧DCR関連付け・旧診断設定を`Body`で復元してから、新設定を`Before`へ戻します。失敗したSubは`$failedSubscriptions`へ入れて残りを止め、ほかのSubは続けます。旧設定の復元で失敗したSubは、新設定の削除へ進みません。
 
 すでに戻っている設定は変更しません。戻す値があれば`PUT`し、元は設定がなかった場合は`DELETE`します。今回作成したDCR本体、元からある適用除外、保存先は残します。
 
-**[160～176行](rollback.ps1#L160)｜`catch`、`Remove-Item $failurePath`**
+**[170～186行](rollback.ps1#L170)｜`catch`、`Remove-Item $failurePath`**
 
 記録の読込み・現在値の確認・復元で起きた失敗は、Subごとに`$failures`へ集めます。ほかのSubの処理を終えてから`rollback_failures.csv`へ保存し、未完了があることをエラーで通知します。原因を解消し、`-SubscriptionIds`で失敗したSubだけを指定すると、同じ記録から残りを戻せます。すでに戻っている設定は変更せず、すべて成功した場合は前回の失敗CSVを削除します。
 
@@ -201,7 +201,7 @@ step2が全件OKの場合だけ、作業記録を`$records`へ受け取って削
 
 **[1～18行](precheck.ps1#L1)｜`Get-MigrationPlan -Target $target`**
 
-CSVに書いたサブスクリプションごとに、旧設定と新設定の作成先を調べます。名前確認に必要な`Microsoft.Storage`が未登録なら登録して待ちます。既存の保存先は地域が一致すれば利用できます。ただし作業記録を渡さないため、同名の新診断設定があれば、今回作成したものでもNGにします。作業の再開にはstep1を使います。[Get-MigrationPlanのDESCRIPTION](common.ps1#L535)
+CSVに書いたサブスクリプションごとに、旧設定と新設定の作成先を調べます。名前確認に必要な`Microsoft.Storage`が未登録なら登録して待ちます。既存の保存先は地域が一致すれば利用できます。ただし作業記録を渡さないため、同名の新診断設定があれば、今回作成したものでもNGにします。作業の再開にはstep1を使います。[Get-MigrationPlanのDESCRIPTION](common.ps1#L541)
 
 **[20～35行](precheck.ps1#L20)｜`catch`、`$results | Export-Csv`**
 

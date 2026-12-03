@@ -58,6 +58,11 @@ $parallelLimit = 5
 $commonScript = $PSCommandPath
 $diagnosticPath = '/providers/Microsoft.Insights/diagnosticSettings'
 $associationPath = '/providers/Microsoft.Insights/dataCollectionRuleAssociations'
+$storageSettingPaths = @{
+    Blob = 'blobServices/default'
+    Lifecycle = 'managementPolicies/default'
+    Defender = 'providers/Microsoft.Security/defenderForStorageSettings/current'
+}
 $apiVersions = @{
     Exemption = '2022-07-01-preview'
     Group = '2022-09-01'
@@ -86,6 +91,7 @@ $oldDcrIds = @(foreach ($name in $settings.DcrNames) {
 $policyAssignments = @(for ($index = 0; $index -lt 3; $index++) {
     @{
         Id = "/providers/Microsoft.Management/managementGroups/$($settings.ManagementGroup)/providers/Microsoft.Authorization/policyAssignments/$($settings.Assignments[$index])"
+        ExemptionPath = "/providers/Microsoft.Authorization/policyExemptions/log-migration-$environment-$($settings.Assignments[$index])"
         ReferenceIds = @(if ($index -eq 2) {
             $policyReferenceIds
         })
@@ -536,7 +542,7 @@ function Get-MigrationPlan {
     CSVの1行を受け取り、そのサブスクリプションの旧設定と、新しい保存先・送信設定の作成場所を調べる。
     旧ワークスペース宛ての診断設定と旧2本のDCRへの関連付けを取得し、削除・復元に使う設定の一覧（OldSettings）へ入れる。
     既存の保存先は指定地域と一致するか確認し、新規ストレージはZRSを優先し、非対応の地域ではLRSを選ぶ。
-    名前確認が必要な場合はMicrosoft.Storageの利用登録を確認し、未登録なら登録して完了を待つ。
+    対象に直接付いたロックと親から継承したロックを確認してから、必要ならMicrosoft.Storageを登録してストレージ名の空きを調べる。
     新診断設定は、作業記録にない同名設定がある場合や、追加後に1リソース当たり5件を超える場合は作成できない。
     指定ポリシーが適用されていない場合も、エラーで止める。
     作成先のID・名前・地域は、一時的な項目（Discovery）にまとめて返す。
@@ -755,11 +761,20 @@ function Get-MigrationPlan {
     if ($existingWorkspace -and $Target.WorkspaceId -notin $createdIds) {
         $discovery.ReusedDestinations += $Target.WorkspaceId
     }
+    # 再利用するワークスペースでは、作成済みテーブルの設定を変えない。未作成のテーブルだけを対象にする。
+    $discovery.TableNames = @(foreach ($name in @('Event', 'Syslog')) {
+        $tableId = "$($Target.WorkspaceId)/tables/$name"
+        if ($Target.WorkspaceId -notin $discovery.ReusedDestinations -or
+            -not (Invoke-ArmRequest $tableId -ApiVersion $apiVersions.Table -Optional)) {
+            $name
+        }
+    })
 
     # ---
-    # 5. 地域別のストレージ名を作り、名前の空きと、その地域で使うZRS・LRSを確認する。
+    # 5. 地域別のストレージ名を作り、その地域で使うZRS・LRSを確認する。
     # CSVにストレージ名がある場合だけ行う。新LAW自身もStorageへ送る場合は、その地域を加える。
     # ---
+    $newStorageNames = @()
     if ($Target.StorageAccount) {
         $storageLocations = @($diagnosticSources.Location | Sort-Object -Unique)
         if ($Target.LogDestination -eq 'Storage') {
@@ -769,7 +784,6 @@ function Get-MigrationPlan {
             $storageLocations = @('japaneast')
         }
         $skus = $null
-        $storageProviderReady = $false
         foreach ($storageLocation in $storageLocations) {
             $region = @($regionNames | Where-Object { ($_.name -replace '\s', '') -eq $storageLocation })
             if ($region.Count -ne 1 -or $region[0].shortName -cnotmatch '^[a-z0-9]+$') {
@@ -804,32 +818,7 @@ function Get-MigrationPlan {
                 if ($storageSkuName -notin $regionalSkus.name) {
                     throw "Storageの冗長性 $storageSkuName を利用できません: $storageLocation"
                 }
-                # 未登録だと名前確認APIがSubscriptionNotFoundを返すため、先にStorageの利用登録を済ませる。
-                # 登録中なら再要求せず待つ。同じサブスクリプションでは、地域が複数あっても1回だけ確認する。
-                if (-not $storageProviderReady) {
-                    $providerId = "/subscriptions/$subscriptionId/providers/Microsoft.Storage"
-                    $provider = Invoke-ArmRequest $providerId -ApiVersion '2021-04-01'
-                    $registrationRequested = $false
-                    while ($provider.registrationState -ne 'Registered') {
-                        if ($provider.registrationState -notin @('NotRegistered', 'Unregistered', 'Registering')) {
-                            throw "Microsoft.Storageの利用登録状態を確認してください: $($provider.registrationState)"
-                        }
-                        if ($provider.registrationState -in @('NotRegistered', 'Unregistered') -and -not $registrationRequested) {
-                            $null = Invoke-ArmRequest "$providerId/register" -Method Post -ApiVersion '2021-04-01'
-                            $registrationRequested = $true
-                        }
-                        Start-Sleep -Seconds 3
-                        $provider = Invoke-ArmRequest $providerId -ApiVersion '2021-04-01'
-                    }
-                    $storageProviderReady = $true
-                }
-                $availability = Invoke-ArmRequest "/subscriptions/$subscriptionId/providers/Microsoft.Storage/checkNameAvailability" -Method Post -ApiVersion '2023-05-01' -Body @{
-                    name = $storageName
-                    type = 'Microsoft.Storage/storageAccounts'
-                }
-                if (-not $availability.nameAvailable) {
-                    throw "Storage名が使用済みです: $storageName"
-                }
+                $newStorageNames += $storageName
             }
             $discovery.Storages += @{
                 Id = $storageId
@@ -921,6 +910,116 @@ function Get-MigrationPlan {
             }
         }
     }
+    # ---
+    # 7. 旧設定・新設定・保存先に効くロックを確認してから、新規ストレージ名の空きを調べる。
+    # 送信を終了する場合も、後で削除する旧設定はロックの確認対象に含める。
+    # ---
+    $lockTargetIds = @(
+        $resourceGroupId
+        $Target.WorkspaceId
+        foreach ($tableName in $discovery.TableNames) { "$($Target.WorkspaceId)/tables/$tableName" }
+        foreach ($assignment in $policyAssignments) { "/subscriptions/$subscriptionId$($assignment.ExemptionPath)" }
+        foreach ($storage in $discovery.Storages) {
+            $storage.Id
+            if ($storage.Id -notin $discovery.ReusedDestinations) {
+                foreach ($path in $storageSettingPaths.Values) { "$($storage.Id)/$path" }
+            }
+        }
+        $plan.OldSettings.Id
+        $discovery.Dcr.Id
+        $discovery.Associations.Id
+        $discovery.Diagnostics.Id
+        # 再開時は、step1が今回も処理する記録済みの作成先も確認する。
+        $Record.Destinations.Id
+        $Record.NewSettings.Id
+    )
+    Assert-NoMigrationLock -SubscriptionId $subscriptionId -ResourceIds $lockTargetIds
+
+    if ($newStorageNames.Count) {
+        # 未登録のまま名前を確認するとSubscriptionNotFoundになるため、同じSubでは一度だけ登録する。
+        $providerId = "/subscriptions/$subscriptionId/providers/Microsoft.Storage"
+        $provider = Invoke-ArmRequest $providerId -ApiVersion '2021-04-01'
+        $registrationRequested = $false
+        while ($provider.registrationState -ne 'Registered') {
+            if ($provider.registrationState -notin @('NotRegistered', 'Unregistered', 'Registering')) {
+                throw "Microsoft.Storageの利用登録状態を確認してください: $($provider.registrationState)"
+            }
+            if ($provider.registrationState -in @('NotRegistered', 'Unregistered') -and -not $registrationRequested) {
+                $null = Invoke-ArmRequest "$providerId/register" -Method Post -ApiVersion '2021-04-01'
+                $registrationRequested = $true
+            }
+            Start-Sleep -Seconds 3
+            $provider = Invoke-ArmRequest $providerId -ApiVersion '2021-04-01'
+        }
+        foreach ($storageName in $newStorageNames) {
+            $availability = Invoke-ArmRequest "/subscriptions/$subscriptionId/providers/Microsoft.Storage/checkNameAvailability" -Method Post -ApiVersion '2023-05-01' -Body @{
+                name = $storageName
+                type = 'Microsoft.Storage/storageAccounts'
+            }
+            if (-not $availability.nameAvailable) {
+                throw "Storage名が使用済みです: $storageName"
+            }
+        }
+    }
     $plan.Discovery = $discovery
     return $plan
+}
+
+function Assert-NoMigrationLock {
+    <#
+    .SYNOPSIS
+    作業対象に読み取り専用ロック・削除ロックがあれば止める。
+    .DESCRIPTION
+    サブスクリプション内のロックを全ページ取得し、各ロックの設定場所と対象IDを照合する。
+    直接付いたロックと、サブスクリプション・RG・親リソースから継承したロックの種類、ID、影響する対象の例を報告する。
+    .PARAMETER SubscriptionId
+    ロックを調べるサブスクリプションのID。
+    .PARAMETER ResourceIds
+    この工程の対象となる設定やリソースのID。対象がなければAzureへ問い合わせない。
+    .OUTPUTS
+    なし。対象にロックがある場合や一覧を取得できない場合はエラーにする。
+    #>
+    param([string]$SubscriptionId, [string[]]$ResourceIds)
+    # 親のIDごとに対象を1件控える。対象数が多くても、ロック1件につき辞書を1回引けば判定できる。
+    $targetAtScope = @{}
+    foreach ($id in $ResourceIds) {
+        if (-not $id) { continue }
+        $scope = [Uri]::UnescapeDataString($id)
+        while ($scope -and -not $targetAtScope.ContainsKey($scope)) {
+            $targetAtScope[$scope] = $id
+            $scope = $scope.Substring(0, $scope.LastIndexOf('/'))
+        }
+    }
+    if (-not $targetAtScope.Count) {
+        return
+    }
+
+    $blockingLocks = @()
+    $url = "https://management.azure.com/subscriptions/$SubscriptionId/providers/Microsoft.Authorization/locks?api-version=2016-09-01"
+    while ($url) {
+        $page = Invoke-ArmRequest -ResourceId $url
+        if ($page.value -isnot [array]) {
+            throw "ロック一覧を取得できません: $url"
+        }
+        foreach ($lock in $page.value) {
+            $level = $lock.properties.level
+            if ($level -eq 'NotSpecified') {
+                continue
+            }
+            if ($lock.id -notmatch '^(.+)/providers/Microsoft\.Authorization/locks/[^/]+$') {
+                throw "ロックの設定場所を特定できません: $($lock.id)"
+            }
+            $scope = [Uri]::UnescapeDataString($Matches[1])
+            if ($targetAtScope.ContainsKey($scope)) {
+                if ($level -notin @('ReadOnly', 'CanNotDelete')) {
+                    throw "ロックの種類を確認できません: $($lock.id)"
+                }
+                $blockingLocks += "$level $($lock.id) (対象: $($targetAtScope[$scope]))"
+            }
+        }
+        $url = $page.nextLink
+    }
+    if ($blockingLocks.Count) {
+        throw "移行対象にロックがあります: $($blockingLocks -join ' / ')"
+    }
 }

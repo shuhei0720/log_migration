@@ -230,6 +230,10 @@ function Invoke-RestMethod {
             if ($fixture.Pages.ContainsKey([string]$Uri)) {
                 return Copy-FixtureValue $fixture.Pages[[string]$Uri]
             }
+            if ($path -match '^(/subscriptions/[^/]+)/providers/Microsoft\.Authorization/locks$') {
+                $scope = $Matches[1]
+                return [pscustomobject]@{ value = @($fixture.Locks | Where-Object { $_.id -like "$scope/*" }) }
+            }
             if ($path -match '^/subscriptions/([^/]+)/resources$') {
                 $subscription = $Matches[1]
                 $inventory = @($fixture.Inventory | Where-Object { $_.id -like "/subscriptions/$subscription/*" })
@@ -457,6 +461,7 @@ function Reset-Fixture {
         Subscriptions = @('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222')
         Inventory = @()
         Pages = @{}
+        Locks = @()
         Resources = @{}
         Rows = @()
         Failures = @{}
@@ -1263,6 +1268,152 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         Assert-Replay ($global:ProceduralFixture.Resources[$ids.Dcr].properties.destinations.logAnalytics[0].workspaceResourceId -eq '/old-workspace') 'DCRの元宛先復元'
         Assert-Replay ($global:ProceduralFixture.Resources[$association].properties.dataCollectionRuleId -eq '/legacy-other-dcr') '元の新側関連を復元'
         Assert-Replay ($global:ProceduralFixture.Resources[$association].properties.dataCollectionEndpointId -eq '/legacy-dce') '元DCEも保持'
+    }
+    Invoke-ReplayCase '旧設定を外すだけの対象も、直接または親から継承したロックを事前確認する' -Diagnostic 'None' -Vm 'None' -Body {
+        $fixture = $global:ProceduralFixture
+        $sub = $fixture.Subscriptions[0]
+        $scope = "/subscriptions/$sub"
+        $group = "$scope/resourceGroups/rg-source"
+        $source = "$group/providers/Microsoft.Test/widgets/source"
+        $machine = "$group/providers/Microsoft.Compute/virtualMachines/old-related"
+        $storage = "$group/providers/Microsoft.Storage/storageAccounts/logsource"
+        $fixture.Inventory += [pscustomobject]@{ id = $storage; type = 'Microsoft.Storage/storageAccounts'; location = 'japaneast' }
+        Add-FixtureDiagnostic "$storage/blobServices/default"
+        Add-FixtureDiagnostic $source '旧 診断'
+        $destinations = Get-FixtureIds $sub
+        Add-FixtureResource $destinations.Group @{ location = 'japaneast'; properties = @{} }
+        foreach ($lock in @(
+            @{ Scope = $scope; Level = 'ReadOnly' },
+            @{ Scope = $group; Level = 'CanNotDelete' },
+            @{ Scope = $machine; Level = 'ReadOnly' },
+            @{ Scope = $storage; Level = 'CanNotDelete' },
+            @{ Scope = $destinations.Group; Level = 'CanNotDelete' },
+            @{ Scope = "$machine/providers/Microsoft.Insights/dataCollectionRuleAssociations/old"; Level = 'CanNotDelete' },
+            @{ Scope = "$source/providers/Microsoft.Insights/diagnosticSettings/旧 診断"; Level = 'ReadOnly' }
+        )) {
+            $lockId = "$($lock.Scope)/providers/Microsoft.Authorization/locks/guard"
+            $fixture.Locks = @(@{ id = $lockId.ToUpperInvariant(); properties = @{ level = $lock.Level } })
+            Reset-Observation
+            Invoke-ReplayStep precheck -ExpectFailure
+            $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
+            $failed = @($rows | Where-Object Result -eq 'NG')
+            Assert-Replay ($failed.Count -eq 1 -and $failed[0].SubscriptionId -eq $sub) 'ロックのあるSubだけNG'
+            Assert-Replay ($failed[0].Reason -like "*$($lock.Level)*" -and $failed[0].Reason -like "*$($lock.Scope)*") 'ロック種別と設定場所を示す'
+            Assert-Replay (@($fixture.Requests | Where-Object Id -eq "$scope/providers/Microsoft.Authorization/locks").Count -eq 1) 'Sub内のロックは1回の一覧取得で調べる'
+        }
+    }
+    Invoke-ReplayCase '移行先LAWとDCRのロックを、ストレージの利用登録より前にまとめて報告する' {
+        $fixture = $global:ProceduralFixture
+        $sub = $fixture.Subscriptions[0]
+        $ids = Get-FixtureIds $sub
+        Add-FixtureResource $ids.Workspace @{ location = 'japaneast'; properties = @{} }
+        Add-FixtureResource $ids.Dcr @{ location = 'japaneast'; properties = @{} }
+        $tableId = "$($ids.Workspace)/tables/Event"
+        Add-FixtureResource $tableId @{ properties = @{ totalRetentionInDays = 90 } }
+        $tableLock = "$tableId/providers/Microsoft.Authorization/locks/existing-table"
+        $fixture.Locks = @(@{ id = $tableLock; properties = @{ level = 'ReadOnly' } })
+        Invoke-ReplayStep precheck
+        Reset-Observation
+        $fixture.Locks += @(
+            @{ id = "$($ids.Workspace)/providers/Microsoft.Authorization/locks/workspace-guard"; properties = @{ level = 'ReadOnly' } },
+            @{ id = "$($ids.Dcr)/providers/Microsoft.Authorization/locks/dcr-guard"; properties = @{ level = 'CanNotDelete' } }
+        )
+        $provider = "/subscriptions/$sub/providers/Microsoft.Storage"
+        $fixture.UnregisteredProviders[$provider] = 'NotRegistered'
+        Invoke-ReplayStep precheck -ExpectFailure
+        $report = Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv') | Where-Object SubscriptionId -eq $sub
+        Assert-Replay ($report.Reason -notlike "*$tableLock*") '再利用するLAWの既存Eventテーブルは変更しない'
+        foreach ($lock in $fixture.Locks | Where-Object { $_.id -ne $tableLock }) {
+            Assert-Replay ($report.Reason -like "*$($lock.id)*") '保存先のロックのIDを報告する'
+        }
+        Assert-Replay ($fixture.UnregisteredProviders[$provider] -eq 'NotRegistered') 'ロックがあればStorageを利用登録しない'
+        Assert-Replay (@($fixture.Requests | Where-Object Id -eq "$provider/checkNameAvailability").Count -eq 0) '名前確認も行わない'
+    }
+    Invoke-ReplayCase '似た名前や対象外の設定のロックは無視し、事前確認の後に追加されたロックは複製前に検出する' {
+        $fixture = $global:ProceduralFixture
+        $first, $second = $fixture.Subscriptions
+        $source = $fixture.Inventory[0].id
+        $lockSuffix = '/providers/Microsoft.Authorization/locks/guard'
+        $fixture.Locks = @(
+            @{ id = ($source -replace '/source$', '/sour') + $lockSuffix; properties = @{ level = 'ReadOnly' } },
+            @{ id = "$source/providers/Microsoft.Insights/diagnosticSettings/unrelated$lockSuffix"; properties = @{ level = 'CanNotDelete' } }
+        )
+        Invoke-ReplayStep precheck
+        $fixture.Locks += @{ id = "$source$lockSuffix"; properties = @{ level = 'CanNotDelete' } }
+        Reset-Observation
+        Invoke-ReplayStep copy -ExpectFailure
+        Assert-Replay (@($fixture.Writes | Where-Object Id -like "/subscriptions/$first/*").Count -eq 0) 'ロックのあるSubには書き込まない'
+        $reports = @(Import-Csv (Join-Path $fixture.Repository 'copy_failures.csv'))
+        Assert-Replay ($reports.Count -eq 1 -and $reports[0].SubscriptionId -eq $first -and $reports[0].Reason -like '*CanNotDelete*') '複製失敗にロックの理由を残す'
+        Assert-Replay ($fixture.Resources.ContainsKey((Get-FixtureIds $second).Workspace)) 'ほかのSubは複製を続ける'
+        $fixture.Locks = @()
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep verify
+    }
+    Invoke-ReplayCase 'ロック一覧の次ページを調べ、一覧を取得できない場合も複製を開始しない' {
+        $fixture = $global:ProceduralFixture
+        $sub = $fixture.Subscriptions[0]
+        $path = "/subscriptions/$sub/providers/Microsoft.Authorization/locks"
+        $next = "https://management.azure.com${path}?api-version=2016-09-01&%24skiptoken=second"
+        $fixture.Pages["https://management.azure.com${path}?api-version=2016-09-01"] = @{ value = @(); nextLink = $next }
+        $fixture.Pages[$next] = @{ value = @(@{
+            id = "$($fixture.Inventory[0].id)/providers/Microsoft.Authorization/locks/late"
+            properties = @{ level = 'ReadOnly' }
+        }) }
+        Invoke-ReplayStep precheck -ExpectFailure
+        $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
+        Assert-Replay (@($rows | Where-Object { $_.SubscriptionId -eq $sub -and $_.Reason -like '*ReadOnly*' }).Count -eq 1) '2ページ目のロックを検出する'
+        $fixture.Pages[$next] = @{}
+        Invoke-ReplayStep precheck -ExpectFailure
+        $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
+        Assert-Replay (@($rows | Where-Object { $_.SubscriptionId -eq $sub -and $_.Reason -like '*ロック一覧*' }).Count -eq 1) '応答にvalueがない場合もNG'
+        $fixture.Pages.Clear()
+        $fixture.HttpFailures["GET $path"] = @{ Status = 403; Code = 'TEST_LOCK_LIST_DENIED'; Remaining = 1 }
+        Invoke-ReplayStep copy -ExpectFailure
+        $report = @(Import-Csv (Join-Path $fixture.Repository 'copy_failures.csv'))
+        Assert-Replay ($report.Count -eq 1 -and $report[0].Reason -like '*TEST_LOCK_LIST_DENIED*') '取得失敗をロックなしと区別する'
+        Assert-Replay (@($fixture.Writes | Where-Object Id -like "/subscriptions/$sub/*").Count -eq 0) 'ロックを確認できないSubには書き込まない'
+    }
+    Invoke-ReplayCase 'step2の確認後に追加した削除ロックをstep3の削除前に検出する' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep verify
+        $source = $fixture.Inventory[0].id
+        $fixture.Locks = @(@{ id = "$source/providers/Microsoft.Authorization/locks/guard"; properties = @{ level = 'CanNotDelete' } })
+        Reset-Observation
+        Invoke-ReplayStep verify
+        Assert-Replay (@($fixture.Requests | Where-Object Id -like '*/providers/Microsoft.Authorization/locks').Count -eq 0) '変更しないstep2はロックを調べない'
+        Invoke-ReplayStep delete -ExpectFailure
+        Assert-Replay (@($fixture.Requests | Where-Object Method -eq 'DELETE').Count -eq 0) '削除前確認NGなら全Subで削除0件'
+        $locks = $fixture.Locks
+        $fixture.Locks = @()
+        Invoke-ReplayStep delete
+        $fixture.Locks = $locks
+        Reset-Observation
+        Invoke-ReplayStep delete
+        & (Join-Path $fixture.Repository 'step4_final_check.ps1')
+        Assert-Replay ($fixture.Writes.Count -eq 0) '完了済みの削除とstep4はロックがあっても書込み0件で完了する'
+    }
+    Invoke-ReplayCase '切り戻しはロックのあるSubを変更前に止め、解除後は未完了のSubだけを戻す' {
+        $fixture = $global:ProceduralFixture
+        $first, $second = $fixture.Subscriptions
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep delete
+        $source = $fixture.Inventory[0].id
+        $fixture.Locks = @(@{ id = "$source/providers/Microsoft.Authorization/locks/guard"; properties = @{ level = 'ReadOnly' } })
+        Reset-Observation
+        Invoke-ReplayStep rollback -ExpectFailure
+        $report = @(Import-Csv (Join-Path $fixture.Repository 'rollback_failures.csv'))
+        Assert-Replay ($report.Count -eq 1 -and $report[0].SubscriptionId -eq $first -and $report[0].Reason -like '*ReadOnly*') 'ロックしたSubが切り戻し失敗の対象になる'
+        Assert-Replay (@($fixture.Writes | Where-Object Id -like "/subscriptions/$first/*").Count -eq 0) 'ロックしたSubは旧設定の復元も始めない'
+        Assert-Replay (@($fixture.Writes | Where-Object Id -like "/subscriptions/$second/*").Count -gt 0) '他Subの切り戻しを続ける'
+        $locks = $fixture.Locks
+        $fixture.Locks = @()
+        Invoke-ReplayStep rollback
+        $fixture.Locks = $locks
+        Reset-Observation
+        Invoke-ReplayStep rollback
+        Assert-Replay ($fixture.Writes.Count -eq 0) '切り戻し済みの対象にロックがあっても未完了にはしない'
     }
     Invoke-ReplayCase 'copy途中失敗から未完了だけを再開する' {
         $firstParent = $global:ProceduralFixture.Inventory[0].id

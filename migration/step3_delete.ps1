@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 
 # ---
-# 1. step2で全サブスクリプションの保存先と新設定を確認する。
+# 1. step2で全サブスクリプションの保存先・新設定と、これから削除する旧設定のロックを確認する。
 # すべてOKの場合だけ、削除に使う作業記録を受け取る。
 # ---
 $records = @(& (Join-Path $PSScriptRoot 'step2_verify.ps1') -PassThru)

@@ -51,7 +51,7 @@ if (-not $records.Count -and -not $failures.Count) {
 $failedSubscriptions = @()
 try {
     # ---
-    # 2. 切り戻す設定の現在値を調べ、記録後に別の変更が入っていないか確認する。
+    # 2. 切り戻す設定の現在値と、これから復元・取り消しを行う設定のロックを確認する。
     # 保存した設定値（Body）・作業前の値（Before）のどちらとも違えば、そのSubを変更せず保留する。
     # ---
     # 設定がない場合も許可する。今回作成したDCR本体と元からある適用除外は、残すため比較しない。
@@ -59,6 +59,9 @@ try {
         $subscriptionId = $record.Target.SubscriptionId
         $setting = $null
         try {
+            $pendingIds = [System.Collections.Generic.List[string]]::new()
+            $oldIds = @{}
+            foreach ($old in $record.OldSettings) { $oldIds[$old.Id] = $true }
             foreach ($setting in @($record.OldSettings) + @($record.NewSettings)) {
                 if ($setting.KeepOnRollback -or ($setting.Kind -eq 'Exemption' -and $setting.Before)) {
                     continue
@@ -69,7 +72,14 @@ try {
                 if ($current -and -not ($matchesBody -or $matchesBefore)) {
                     throw "保存した値と異なる設定です: $($setting.Id)"
                 }
+                # 旧設定はBody、新設定はBeforeに戻す。完了済みの設定のロックは再実行を妨げない。
+                $isOld = $oldIds.ContainsKey($setting.Id)
+                if (($isOld -and -not $matchesBody) -or (-not $isOld -and -not $matchesBefore)) {
+                    $pendingIds.Add($setting.Id)
+                }
             }
+            $setting = $null
+            Assert-NoMigrationLock -SubscriptionId $subscriptionId -ResourceIds $pendingIds
         }
         catch {
             # このSubは変更せず保留し、ほかのSubの事前確認と切り戻しを続ける。
