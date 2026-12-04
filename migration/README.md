@@ -11,6 +11,7 @@
 |`precheck.ps1`（任意）|移行を妨げるロック、作成先の名前、診断設定の空き枠を調べる|`precheck_results.csv`のResult列がすべてOK|
 |`step1_copy.ps1`|元の設定を記録し、新しい保存先と送信設定を作る|エラーなく終了する|
 |`step2_verify.ps1`|Azureの設定値と、作業記録の値を比べる|`verify_results.csv`のResult列がすべてOK|
+|`check_delivery.ps1`（任意）|新しい送信先にデータが届いたかを確認する|`delivery_results.csv`で保存先ごとの結果を見る|
 |`step3_delete.ps1`|旧診断設定と旧DCR関連付けを削除する|削除前にもstep2を実行し、すべてOKなら削除を始める|
 |`step4_final_check.ps1`|旧設定の削除と、保存先・新送信設定・適用除外の状態をまとめて確認する|`final_check_results.csv`のResult列がすべてOK|
 |`rollback.ps1`（必要時）|旧設定を戻してから、今回追加・変更した送信設定を元に戻す|エラーなく終了し、旧設定が記録の値に戻る|
@@ -89,6 +90,9 @@ pwsh.exe -NoProfile -File .\migration\step1_copy.ps1
 # verify_results.csvを確認する。
 pwsh.exe -NoProfile -File .\migration\step2_verify.ps1
 
+# 任意。新しい送信先への着信を確認する。
+pwsh.exe -NoProfile -File .\migration\check_delivery.ps1
+
 # 確認後、旧設定を削除する。
 pwsh.exe -NoProfile -File .\migration\step3_delete.ps1
 
@@ -149,6 +153,21 @@ CSVの順に、サブスクリプションごとに次を行います。
 
 Azureは変更せず、結果を`verify_results.csv`へ出します。Result列がすべてOKならstep3へ進めます。NGはReason列とExpected列で原因を調べます。
 
+### 任意：旧設定を削除する前に着信を確認する
+
+step2が全件OKになった後、step1の作業記録から新しい診断設定とDCRの送信先を拾い、保存先ごとにAzure Monitorのメトリックを読みます。ストレージは`Ingress`（受信バイト数）、Log Analyticsは`Ingestion Volume`（取り込み件数）が0を超えればOKです。保存先全体の値なので、別のリソースからの書き込みも含みます。
+
+確認開始は`verify_results.csv`の更新時刻です。step1完了直後から調べる場合は、コマンドに `-Since '2026-12-04T10:30:00+09:00'` のように実際の完了時刻を付けます。時刻はUTCにそろえ、開始時刻より後に収まる1分間のメトリックだけを集計します。
+
+|delivery_results.csv の Result|意味|
+|---|---|
+|OK|保存先に受信があった|
+|PENDING|確認期間内の受信はまだ見えていない。時間を置いて再実行する|
+|ERROR|step2の結果、作業記録、またはメトリックを確認できなかった。Detail列に理由が出る|
+|SKIP|そのサブスクリプションには新しい送信先がない|
+
+step3へ進むかは、このCSVを見て判断します。確認期間は `FromUtc`・`UntilUtc` 列に出ます。
+
 ### step3：旧送信設定を削除する
 
 最初にstep2で全サブスクリプションを確認します。このとき、これから削除する旧設定に効いているロックも調べます。ロックが1件でも見つかるか、一覧を取得できなければ、`verify_results.csv`にNGを記録し、どのサブスクリプションでも削除を始めません。
@@ -185,6 +204,7 @@ step3の後に、同じcommon設定・CSV・作業記録で実行します。記
 |`precheck_results.csv`|サブスクリプションごとのOK／NGと理由|
 |`copy_failures.csv`|作成できなかった設定のID・理由・作成予定の値|
 |`verify_results.csv`|設定IDごとのOK／NG。NGなら理由と予定値も記録|
+|`delivery_results.csv`|任意の着信確認の結果と理由|
 |`delete_failures.csv`|削除を止めた設定のID・理由・元の値|
 |`final_check_results.csv`|移行後の最終確認。設定IDごとのOK／NG・理由・予定値|
 |`rollback_failures.csv`|切り戻せなかったSub・設定IDまたは記録ファイル・理由|
