@@ -15,16 +15,16 @@ Azure portalで、手順1の**保存先**ストレージアカウント →［�
 
 |送信元|開くコンテナー|探すログ|
 |---|---|---|
-|App Service|`insights-logs-appservicehttplogs`|対象のWebアプリ名のフォルダーで、手順1の時刻・ページのパスが一致するHTTPリクエスト|
-|Blob|`insights-logs-storageread`（ダウンロード）または `insights-logs-storagewrite`（アップロード）|送信元ストレージの `blobServices/default` のフォルダーで、手順1のファイル名を含む読み取りまたは書き込み|
+|App Service|`insights-logs-appservicehttplogs`|対象のWebアプリ名のフォルダーで、`properties.CsUriStem` が開いたページのパスと一致するログ。HTTPステータスは `properties.ScStatus` で確認（例：`200`）|
+|Blob|`insights-logs-storageread`（ダウンロード）または `insights-logs-storagewrite`（アップロード）|送信元ストレージの `blobServices/default` のフォルダーで、`properties.objectKey` に手順1のファイル名を含む読み取りまたは書き込み|
 
-各コンテナーで `resourceId=` から送信元をたどり、該当する年月日・時刻の `PT1H.json` を開きます。時刻フォルダーはUTCです。日本時間15時30分の操作なら同日の `h=06` を探します。JSONを表示またはダウンロードし、表のパスやファイル名で検索します。
+各コンテナーで `resourceId=` から送信元をたどり、該当する年月日・時刻の `PT1H.json` を開きます。時刻フォルダーはUTCです。日本時間15時30分の操作なら同日の `h=06` を探します。正時の直前に操作した場合は、次の時間のフォルダーも確認します。JSONを表示またはダウンロードし、表のパスやファイル名で検索します。
 
 ## 3. 保存先Log AnalyticsでApp Service・Blob・VMを確認する
 
 手順1の**保存先**ワークスペース →［ログ］を開き、KQLモードを選びます。時間の範囲をApp Service・Blobは手順1の操作時刻から現在まで、VMは新設定を作成した時刻から現在までに設定します。以下は1つずつ実行してください。
 
-**App Service** — リソースIDとパスを実際の値に置き換えます。操作時刻とパスが一致する行を確認します。
+**App Service** — リソースIDとパスを実際の値に置き換えます。ログの記録時刻はアクセスした時刻とずれることがあります。操作した時間帯の結果から、開いたページのパスとHTTPステータス（例：`GET` でページを取得した場合は `200`）を確認します。
 
 ```kusto
 AppServiceHTTPLogs
@@ -58,7 +58,7 @@ Event
 |確認項目|合格条件|判定|
 |---|---|---|
 |App Service → ストレージ|対象アプリのJSONに、開いたページへのリクエストが1件ある|未確認|
-|App Service → Log Analytics|対象アプリのクエリに、同じ操作時刻・パスの行が1件ある|未確認|
+|App Service → Log Analytics|操作した時間帯に、対象アプリのページのパスとHTTPステータスが一致する行が1件ある|未確認|
 |Blob → ストレージ|送信元のBlobサービスのJSONに、確認用ファイルの読み書きが1件ある|未確認|
 |Blob → Log Analytics|送信元アカウントのクエリに、確認用ファイルの読み書きが1件ある|未確認|
 |VM → Log Analytics|対象VMの `Event` または `Syslog` に、新設定作成後のログが1件ある|未確認|
