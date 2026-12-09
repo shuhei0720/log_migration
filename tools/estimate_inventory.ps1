@@ -46,7 +46,7 @@ function Get-AzureJson {
     .SYNOPSIS
     Azure管理APIへGETだけを送り、応答のJSONを返す。
     .DESCRIPTION
-    Azure CLIのログインからアクセストークンを取得し、期限の10分前には取り直す。
+    Azure CLIのログインからアクセストークンを取得し、期限の5分前には取り直す（migration/common.ps1と同じ間隔）。
     一時的なHTTPエラーと通信エラーは、待ってから最大4回まで試す。
     GET以外は送らないため、Azureのリソースや設定は変更しない。
     .PARAMETER Url
@@ -57,7 +57,7 @@ function Get-AzureJson {
     #>
     param([string]$Url)
     for ($attempt = 1; ; $attempt++) {
-        if (-not $script:token -or [long]$script:token.expires_on -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 600) {
+        if (-not $script:token -or [long]$script:token.expires_on -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 300) {
             $script:token = az account get-access-token --output json --only-show-errors | ConvertFrom-Json -AsHashtable
             if ($LASTEXITCODE -ne 0 -or -not $script:token.accessToken) {
                 throw 'Azureの認証情報を取得できません。az loginを確認してください。'
@@ -213,7 +213,7 @@ foreach ($subscription in $subscriptions) {
         Resources = $resourceCount
         ScanTargets = $locations.Count
         OldDiagnosticResources = $oldResources.Count
-        OldDiagnosticSettings = ($scans | Measure-Object Old -Sum).Sum
+        OldDiagnosticSettings = [int]($scans | Measure-Object Old -Sum).Sum
         OldAssociations = $subscriptionAssociations.Count
         AssociatedMachines = @($subscriptionAssociations | ForEach-Object { $_ -replace "$associationPath/[^/]+$", '' } | Sort-Object -Unique).Count
         Storages = @($regions | Sort-Object -Unique).Count
