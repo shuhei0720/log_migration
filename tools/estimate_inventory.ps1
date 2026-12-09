@@ -132,8 +132,9 @@ $null = New-Item $OutputDirectory -ItemType Directory -Force
 # ---
 # 2. 管理グループ配下（子の管理グループを含む）の有効なサブスクリプションと、旧DCRの関連付けを集める。
 # ---
-$subscriptions = @(Get-AzureList "$armBase/providers/Microsoft.Management/managementGroups/$($settings.ManagementGroup)/descendants?api-version=2020-05-01" |
-    Where-Object { $_.id -match '^/subscriptions/[^/]+$' -and $_.name -in $enabledIds } | Sort-Object { $_.name } -Unique)
+$allSubscriptions = @(Get-AzureList "$armBase/providers/Microsoft.Management/managementGroups/$($settings.ManagementGroup)/descendants?api-version=2020-05-01" |
+    Where-Object { $_.id -match '^/subscriptions/[^/]+$' } | Sort-Object { $_.name } -Unique)
+$subscriptions = @($allSubscriptions | Where-Object { $_.name -in $enabledIds })
 $associationIds = @(foreach ($dcrId in $settings.DcrIds) {
     Get-AzureList "$armBase$dcrId/associations?api-version=2022-06-01" | ForEach-Object { $_.id }
 })
@@ -153,25 +154,32 @@ foreach ($subscription in $subscriptions) {
     # ---
     $locations = @{}
     $resourceCount = 0
-    foreach ($resource in @(Get-AzureList "$armBase/subscriptions/$subscriptionId/resources?api-version=2021-04-01")) {
-        $resourceCount++
-        $locations[$resource.id] = $resource.location
-        if ($resource.type -eq 'Microsoft.Storage/storageAccounts') {
-            $services = switch ($resource.kind) {
-                'BlobStorage' { 'blobServices' }
-                'BlockBlobStorage' { 'blobServices' }
-                'FileStorage' { 'fileServices' }
-                default { @('blobServices', 'fileServices', 'queueServices', 'tableServices') }
+    $listError = ''
+    # 一覧を取得できないSubは調べられなかった件数に1件入れ、次のSubへ進む。
+    try {
+        foreach ($resource in @(Get-AzureList "$armBase/subscriptions/$subscriptionId/resources?api-version=2021-04-01")) {
+            $resourceCount++
+            $locations[$resource.id] = $resource.location
+            if ($resource.type -eq 'Microsoft.Storage/storageAccounts') {
+                $services = switch ($resource.kind) {
+                    'BlobStorage' { 'blobServices' }
+                    'BlockBlobStorage' { 'blobServices' }
+                    'FileStorage' { 'fileServices' }
+                    default { @('blobServices', 'fileServices', 'queueServices', 'tableServices') }
+                }
+                foreach ($service in $services) {
+                    $locations["$($resource.id)/$service/default"] = $resource.location
+                }
             }
-            foreach ($service in $services) {
-                $locations["$($resource.id)/$service/default"] = $resource.location
+            if ($resource.type -eq 'Microsoft.Cache/redisEnterprise') {
+                foreach ($database in @(Get-AzureList "$armBase$($resource.id)/databases?api-version=2025-04-01")) {
+                    $locations[$database.id] = $resource.location
+                }
             }
         }
-        if ($resource.type -eq 'Microsoft.Cache/redisEnterprise') {
-            foreach ($database in @(Get-AzureList "$armBase$($resource.id)/databases?api-version=2025-04-01")) {
-                $locations[$database.id] = $resource.location
-            }
-        }
+    }
+    catch {
+        $listError = "$subscriptionId / $($_.Exception.Message)"
     }
     $workspaceId = $settings.WorkspaceId
     $scans = @($locations.Keys | ForEach-Object -Parallel {
@@ -209,9 +217,9 @@ foreach ($subscription in $subscriptions) {
         OldAssociations = $subscriptionAssociations.Count
         AssociatedMachines = @($subscriptionAssociations | ForEach-Object { $_ -replace "$associationPath/[^/]+$", '' } | Sort-Object -Unique).Count
         Storages = @($regions | Sort-Object -Unique).Count
-        Errors = @($scans | Where-Object Error).Count
+        Errors = @($scans | Where-Object Error).Count + [int][bool]$listError
         Seconds = [Math]::Round($timer.Elapsed.TotalSeconds)
-        FirstError = @($scans | Where-Object Error | Select-Object -First 1 | ForEach-Object { "$($_.Id) / $($_.Error)" }) -join ''
+        FirstError = @($listError) + @($scans | Where-Object Error | ForEach-Object { "$($_.Id) / $($_.Error)" }) -ne '' | Select-Object -First 1
     }
     $rows += $row
     $row | Export-Csv $reportPath -Encoding utf8BOM -Append
@@ -239,7 +247,15 @@ Write-Host "==== $Environment（管理グループ $($settings.ManagementGroup)�
 foreach ($label in $summary.Keys) {
     Write-Host "${label}: $([long]$summary[$label])"
 }
-Write-Host "サブスクリプションごとの内訳: $reportPath"
+if ($rows.Count) {
+    Write-Host "サブスクリプションごとの内訳: $reportPath"
+}
+if ($allSubscriptions.Count -gt $rows.Count) {
+    Write-Warning "管理グループ配下の$($allSubscriptions.Count - $rows.Count)件のサブスクリプションは、無効か閲覧権限がないため調べていません。"
+}
+if (-not $allSubscriptions.Count) {
+    Write-Warning '管理グループ配下にサブスクリプションがありません。管理グループIDと閲覧権限を確認してください。'
+}
 if ($summary['調べられなかった件数']) {
     Write-Warning '調べられなかったリソースがあります。CSVのFirstError列を確認してください。'
 }
