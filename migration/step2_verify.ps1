@@ -50,9 +50,9 @@ foreach ($target in $targets) {
         # ---
         foreach ($resource in @($record.Destinations) + @($record.NewSettings)) {
             try {
-                # 除外一覧は、変数の配列にこのSub IDがあるかを比べる。
+                # 除外一覧は、変数の配列にこのSub IDがあれば記録のBody、なければ$nullとして比べる。
                 if ($resource.Kind -eq 'ExcludedSubscription') {
-                    $current = Get-ExcludedSubscriptionState -Setting $resource
+                    $current = if ($resource.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $resource.Id).Ids) { $resource.Body } else { $null }
                 }
                 else {
                     $current = Invoke-ArmRequest -Resource $resource -Optional

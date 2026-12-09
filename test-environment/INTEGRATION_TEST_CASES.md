@@ -10,6 +10,8 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 
 適用除外はrecordsに保存された3つのIDを確認します。名前は`log-migration-<環境>-<割り当てIDの末尾>`です。
 
+Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数`ExcludedSubscriptionIds`を確認します。値は`["Sub ID","Sub ID"]`の形式です。
+
 <a id="t01"></a>
 ## T01：移行前に確認する
 
@@ -21,7 +23,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |SQLの作成先|Captureの `run-ledger.json` で `scopes` を開く。SQLサーバー、同じサーバーの `master` と `fixturedb` が1つ目のサブスクリプションにあり、`exists` がすべてtrue。`actualLocation` はPlanの `sqlLocations` に含まれる同じ地域|未実施|
 |[移行する旧設定](INTEGRATION_TEST.md#check-targets)|両Subに旧診断が各1件以上あり、一覧の各リソースIDは変更してよい対象。ASE・Azure Firewall・AKS・Application Gatewayなど、Planで選んだ各種類を一覧と照合した。一覧にない種類は理由を残し、未検証と記録する|未実施|
 |子リソースの対象有無|Storageの4子サービス、SQL master、Foundry子プロジェクト、Web・Functions各スロットのIDが一覧にある。非対応・旧設定なし・一覧にない種類は未検証と記録する|未実施|
-|作業前の設定の保存|旧DCR2本のID・収集条件・送信先ID、既存の適用除外の名前・対象・期限、VNetのアドレス空間・サブネット範囲・委任・NSG・ルートテーブルを画面またはAPIのJSONで保存した|未実施|
+|作業前の設定の保存|旧DCR2本のID・収集条件・送信先ID、既存の適用除外の名前・対象・期限、Automation変数`ExcludedSubscriptionIds`の値、VNetのアドレス空間・サブネット範囲・委任・NSG・ルートテーブルを画面またはAPIのJSONで保存した|未実施|
 
 <a id="t02"></a>
 ## T02：旧設定を残して複製する
@@ -39,6 +41,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |rb1の新DCR自身のsetByAzurePlatformTeam|`dcr-<run>-rb1-a`・`dcr-<run>-rb1-b`の各DCR ID配下に存在し、allLogsだけ有効、メトリックは無効。Sub1はCSVのLog Analytics IDへAzureDiagnostics形式で、Sub2はDCRと同地域のStorage IDへ送る|未実施|
 |rb1の新DCR・関連付け|旧関連があり、CSVのVmLogDestinationがLogのSubでは、上記rb1のDCR IDを各VM・VMSSが参照し、Application・Security・SystemとSyslogをCSVのLog Analytics IDへ送る。同じVM・VMSSへの旧関連が複数あっても、新関連はVM・VMSSごとに1件|未実施|
 |保存先と適用除外|[保存先の表](#destination-details)がすべてOK。指定の適用除外3件が存在し期限なし。最初の2件は割り当て全体、3件目は指定12項目が対象|未実施|
+|Automationの除外一覧|変数の配列の末尾に、CSVの順でSub1・Sub2のIDがある。作業前からあった要素と並び順が残り、値は`["Sub ID","Sub ID"]`の形式|未実施|
 
 <a id="t03"></a>
 ## T03：Sub1だけ切り戻す
@@ -59,6 +62,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |Sub2のDCR自身の診断設定|`dcr-<run>-rb1-b`のID配下にsetByAzurePlatformTeamが存在し、allLogsだけ有効、メトリックは無効。DCRと同地域のStorage IDへ送る|未実施|
 |Sub2の新DCRと関連付け|作成した`dcr-<run>-rb1-b`がCSVのResourceGroup内に存在し、そのIDを各VM・VMSSが参照する|未実施|
 |Sub2の適用除外|recordsにある3つの適用除外IDが存在し、適用先ID・除外ポリシー・期限がrecordsの移行後の値と一致する|未実施|
+|Automationの除外一覧|変数の配列にSub1のIDがなく、Sub2のIDが残る。作業前からあった要素と並び順が残る|未実施|
 |両Subの保存先|CSVのResourceGroup内にWorkspaceNameのLog AnalyticsとEvent・Syslogテーブルが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する|未実施|
 
 <a id="t04"></a>
@@ -75,6 +79,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |追加したDCR関連付け|VM・VMSSに`dcr-<run>-rb1-a`・`dcr-<run>-rb1-b`を参照する関連付けが存在しない|未実施|
 |移行先DCR本体|`dcr-<run>-rb1-a`・`dcr-<run>-rb1-b`がCSVのResourceGroup内に存在する。今回作成した本体はrecordsのBody、作業前からあった本体はBeforeの内容と一致する|未実施|
 |適用除外|今回作った指定名の適用除外が存在しない。作業前からあったものは適用先ID・除外ポリシー・期限が作業前に保存した値と一致する|未実施|
+|Automationの除外一覧|変数の値が、作業前に保存した値と一致する|未実施|
 |保存先|CSVのResourceGroup内にWorkspaceNameのLog AnalyticsとEvent・Syslogテーブルが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する|未実施|
 
 <a id="t05"></a>
@@ -102,6 +107,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |n01の新DCR自身のsetByAzurePlatformTeam|`dcr-<run>-n01-a`・`dcr-<run>-n01-b`の各DCR ID配下に存在し、allLogsだけ有効、メトリックは無効。Sub1はDCRと同地域のStorage ID、Sub2はCSVのLog Analytics IDへAzureDiagnostics形式で送る|未実施|
 |n01の新DCR・関連付け|旧関連があり、CSVのVmLogDestinationがLogのSubでは、上記n01のDCR IDを各VM・VMSSが参照し、Application・Security・SystemとSyslogをCSVのLog Analytics IDへ送る。同じVM・VMSSへの関連は1件。旧関連0件、またはVmLogDestinationがNone・空欄のSubは新DCR・新関連も0件|未実施|
 |保存先と適用除外|[保存先の表](#destination-details)をもう1枚使い、すべてOK。指定の適用除外3件が存在し期限なし。最初の2件は割り当て全体、3件目は指定12項目が対象|未実施|
+|Automationの除外一覧|変数の配列の末尾に、CSVの順でSub1・Sub2のIDがある。作業前からあった要素と並び順が残り、値は`["Sub ID","Sub ID"]`の形式|未実施|
 
 <a id="t05-after"></a>
 ### 移行後の最終確認
@@ -114,6 +120,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |移行後の診断設定・DCR関連付け|各対象とCSVのLog AnalyticsにsetByAzurePlatformTeamが存在する。送信先はSub1が同地域のStorage ID、Sub2がCSVのLog Analytics ID。新DCRを作成したSubでは、旧関連のあったVM・VMSSがその新DCRを参照する|未実施|
 |n01のDCR自身の診断設定|`dcr-<run>-n01-a`・`dcr-<run>-n01-b`の各DCR ID配下にsetByAzurePlatformTeamが残り、allLogsだけ有効、メトリックは無効。Sub1はDCRと同地域のStorage ID、Sub2はCSVのLog Analytics IDへAzureDiagnostics形式で送る|未実施|
 |保存先と適用除外|新設RGが存在する。その他の新設保存先の設定値と、適用除外3件の適用先・除外対象がrecordsのBodyと一致する。再利用した保存先は存在と地域が一致する|未実施|
+|Automationの除外一覧|変数の配列に、Sub1・Sub2のIDが残る|未実施|
 |旧DCR本体|指定した2本のIDが存在し、収集条件と送信先IDが作業前に保存した値と一致する|未実施|
 
 <a id="t06"></a>
@@ -130,6 +137,7 @@ DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確�
 |追加したDCR関連付け|VM・VMSSに`dcr-<run>-n01-a`・`dcr-<run>-n01-b`を参照する関連付けが存在しない|未実施|
 |移行先DCR本体|`dcr-<run>-n01-a`・`dcr-<run>-n01-b`がCSVのResourceGroup内に存在する。今回作成した本体はrecordsのBody、作業前からあった本体はBeforeの内容と一致する|未実施|
 |適用除外|今回作った指定名の適用除外が存在しない。作業前からあったものは適用先ID・除外ポリシー・期限が作業前に保存した値と一致する|未実施|
+|Automationの除外一覧|変数の値が、作業前に保存した値と一致する|未実施|
 |保存先と旧DCR本体|CSVのLog AnalyticsとEvent・Syslogが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する。旧DCR2本のID・収集条件・送信先IDが作業前に保存した値と一致する|未実施|
 |既存VNetとサブネット|アドレス空間・サブネット範囲・委任・NSG・ルートテーブルが作業前に保存した値と一致する|未実施|
 

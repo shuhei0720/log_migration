@@ -491,6 +491,7 @@ function Get-ExcludedSubscriptionList {
     Automationは変数の値をJSONで保持する。文字列型の変数なら、文字列の中身をもう一度JSONとして読む。
     変数がない、暗号化されている、または値が文字列の配列でない場合は、書き換えずに止めるためエラーにする。
     書き戻すときに元と同じ型で保存できるよう、文字列型の変数かどうかも返す。
+    各手順では、返したIdsに対象のSub IDがあるか（-in、大文字・小文字は区別しない）で、追加済みかを判断する。
     .PARAMETER VariableId
     Automation変数のリソースID。
     .OUTPUTS
@@ -527,30 +528,7 @@ function Get-ExcludedSubscriptionList {
     }
 }
 
-function Get-ExcludedSubscriptionState {
-    <#
-    .SYNOPSIS
-    対象サブスクリプションのIDが、Automation変数の除外一覧に入っているか調べる。
-    .DESCRIPTION
-    作業記録の設定1件を受け取り、変数の配列に記録したSub IDがあるかを、大文字・小文字を区別せずに調べる。
-    入っていれば記録のBodyと同じ形の辞書を、なければ$nullを返す。
-    ほかの設定と同じく、Test-ConfigurationでBody（追加後）・Before（作業前）と比べるための値になる。
-    .PARAMETER Setting
-    作業記録の設定1件。Idは変数のID、Body.ExcludedSubscriptionIdは除外一覧に入れるSub ID。
-    .OUTPUTS
-    System.Collections.Hashtable
-    Sub IDが一覧にあれば@{ ExcludedSubscriptionId = Sub ID }、なければ$null。
-    #>
-    param($Setting)
-    $subscriptionIdToFind = $Setting.Body.ExcludedSubscriptionId
-    $list = Get-ExcludedSubscriptionList -VariableId $Setting.Id
-    if ($subscriptionIdToFind -in $list.Ids) {
-        return @{ ExcludedSubscriptionId = $subscriptionIdToFind }
-    }
-    return $null
-}
-
-function Set-ExcludedSubscriptionState {
+function Set-ExcludedSubscriptionList {
     <#
     .SYNOPSIS
     Automation変数の除外一覧へ、対象サブスクリプションのIDを追加する、または取り除く。

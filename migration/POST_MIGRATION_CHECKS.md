@@ -21,6 +21,7 @@ $results | Group-Object SubscriptionId, Result | Select-Object Name, Count
 |VM・VMSSの送信先|VmLogDestinationがLogで、旧DCR関連付けがあったVM・VMSSが、今回の新DCRを参照している。新DCRの送信先は移行先Log Analytics|未確認|
 |保存先|CSVで指定したRG・Log Analyticsが存在する。ストレージ名を指定した場合は、必要な地域のストレージも存在する。新設分は保持期間・セキュリティ設定などが作業記録の値と一致し、再利用分は存在と地域が一致する|未確認|
 |ポリシーの適用除外|対象サブスクリプションに、指定した3割り当てのWaiverがある。最初の2件は全体、3件目は指定した12参照IDを除外し、期限を設定していない|未確認|
+|Automationの除外一覧|作業した環境のVM Insights修正用Automationの変数`ExcludedSubscriptionIds`に、対象サブスクリプションのIDがある。値は`["Sub ID","Sub ID"]`の形式で、作業前からあったIDも残っている|未確認|
 |作業結果の保管|使用したcommon.ps1・targets.csv・records内の作業記録JSONと、今回のfinal_check_results.csvを保管した|未確認|
 
 `LogDestination`・`VmLogDestination`が`None`・空欄の場合、送信設定については、その側の旧送信が削除されていれば合格です。新しい送信設定は作成対象に含めません。

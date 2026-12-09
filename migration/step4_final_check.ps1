@@ -76,9 +76,9 @@ foreach ($target in $targets) {
             $expectedText = '存在しない'
         }
         try {
-            # 除外一覧は、変数の配列にこのSub IDが残っているかを比べる。
+            # 除外一覧は、変数の配列にこのSub IDが残っていれば記録のBody、なければ$nullとして比べる。
             if ($resource.Kind -eq 'ExcludedSubscription') {
-                $current = Get-ExcludedSubscriptionState -Setting $resource
+                $current = if ($resource.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $resource.Id).Ids) { $resource.Body } else { $null }
             }
             else {
                 $current = Invoke-ArmRequest -Resource $resource -Optional

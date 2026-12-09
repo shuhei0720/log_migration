@@ -284,7 +284,7 @@ foreach ($target in $targets) {
                 $setting.Before = $saved[0].Before
             }
             elseif ($setting.Kind -eq 'ExcludedSubscription') {
-                $setting.Before = Get-ExcludedSubscriptionState -Setting $setting
+                $setting.Before = if ($setting.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $setting.Id).Ids) { $setting.Body } else { $null }
             }
             else {
                 $setting.Before = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) -Kind $setting.Kind
@@ -361,7 +361,7 @@ foreach ($target in $targets) {
         foreach ($resource in $resources) {
             # 除外一覧の変数は全Subで共有する。配列を読み直し、このSub IDがなければ末尾へ追加して確認する。
             if ($resource.Kind -eq 'ExcludedSubscription') {
-                Set-ExcludedSubscriptionState -Setting $resource -Expected $resource.Body
+                Set-ExcludedSubscriptionList -Setting $resource -Expected $resource.Body
                 continue
             }
             # 保存先とDCRに必要なAzureサービスを利用登録し、登録完了（Registered）を待ってから作成へ進む。

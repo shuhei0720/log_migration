@@ -4,7 +4,7 @@
 
 ## 1. 入力を用意する
 
-PowerShell 7とAzure CLIを使い、両サブスクリプションのOwnerでログインします。対象サブスクリプションを、管理グループで割り当てたポリシーから適用除外にできる権限も必要です。2つとも同じ環境（prod・stg・dev）で使えることを確認します。
+PowerShell 7とAzure CLIを使い、両サブスクリプションのOwnerでログインします。対象サブスクリプションを、管理グループで割り当てたポリシーから適用除外にできる権限も必要です。VM Insights修正用Automationアカウントの変数を読み書きし、ロックを読める権限（Automation Contributorなど）も必要です。2つとも同じ環境（prod・stg・dev）で使えることを確認します。
 
 保存先Storageのパブリックネットワークは無効にします。片付けでBlobを削除できるよう、Private Endpointと名前解決を用意し、接続できる作業端末と対象Storageの`Storage Blob Data Owner`権限を使えることも、作成前に確認します。
 
@@ -32,7 +32,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Azureへログインできませんでした�
 
 `resource_types_fixture.ps1`先頭の`$SubscriptionIds`と`$ExistingVnetIds`にも、上のIDを同じ順で転記します。`$Locations`は、A-R1をVNet1、B-R2をVNet2の地域に合わせます。A-R3・B-R4も、サービスを作れる既存VNetの地域にまとめられます。
 
-両VNetに[指定の5サブネット](README.md#1-作成先を指定する)が必要です。A側のProtectSubnetには`Microsoft.Web/hostingEnvironments`、VNetIntegrationSubnetには`Microsoft.App/environments`の委任が設定済みであることを確認します。スクリプトは不足する委任を追加せず、作成前に停止します。既存VNet・サブネットの設定は変更しません。作成前に、旧DCR2本、既存のポリシー適用除外、VNetのサブネット設定を、画面またはAPIのJSONで保存します。
+両VNetに[指定の5サブネット](README.md#1-作成先を指定する)が必要です。A側のProtectSubnetには`Microsoft.Web/hostingEnvironments`、VNetIntegrationSubnetには`Microsoft.App/environments`の委任が設定済みであることを確認します。スクリプトは不足する委任を追加せず、作成前に停止します。既存VNet・サブネットの設定は変更しません。作成前に、旧DCR2本、既存のポリシー適用除外、Automation変数`ExcludedSubscriptionIds`の値、VNetのサブネット設定を、画面またはAPIのJSONで保存します。
 
 ## 2. テスト用リソースを1回作る
 
@@ -235,7 +235,7 @@ $oldCheck | Format-Table サブスクリプション, 存在, 記録との比較
 <a id="check-portal"></a>
 ### Azureの設定を確認する
 
-診断設定は各リソースの「診断設定」、VM・VMSSの関連付けは「データ収集ルール」、適用除外は「ポリシー > 適用除外」で確認します。対象IDは作業フォルダの`records`に記録されています。削除前はstep2、移行後はstep4で設定を照合します。切り戻し時は、エラーなく終了したことと、ケース表の項目を確認します。
+診断設定は各リソースの「診断設定」、VM・VMSSの関連付けは「データ収集ルール」、適用除外は「ポリシー > 適用除外」、除外一覧はAutomationアカウントの「変数 > ExcludedSubscriptionIds」で確認します。対象IDは作業フォルダの`records`に記録されています。削除前はstep2、移行後はstep4で設定を照合します。切り戻し時は、エラーなく終了したことと、ケース表の項目を確認します。
 
 保存先はLog Analyticsの「プロパティ」「テーブル」、Storageの「構成」「ネットワーク」「データ保護」「ライフサイクル管理」で確認します。画面にない項目はリソースの「JSONビュー」で確認します。旧DCRは「データソース」「送信先」、VNetは「アドレス空間」「サブネット」を作業前に保存した値と比べます。APIのJSONを使う場合も、同じ項目を比べます。
 

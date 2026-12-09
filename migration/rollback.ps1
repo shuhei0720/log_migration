@@ -74,9 +74,9 @@ try {
                 if ($setting.KeepOnRollback -or ($setting.Kind -eq 'Exemption' -and $setting.Before)) {
                     continue
                 }
-                # 除外一覧は、変数の配列にこのSub IDがあるかを、Body（追加後）・Before（作業前）と比べる。
+                # 除外一覧は、変数の配列にこのSub IDがあれば記録のBody、なければ$nullとして、Body（追加後）・Before（作業前）と比べる。
                 if ($setting.Kind -eq 'ExcludedSubscription') {
-                    $current = Get-ExcludedSubscriptionState -Setting $setting
+                    $current = if ($setting.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $setting.Id).Ids) { $setting.Body } else { $null }
                 }
                 else {
                     $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $setting.Kind
@@ -144,7 +144,7 @@ try {
                             $expectedBody = $setting.Before
                         }
                         if ($kind -eq 'ExcludedSubscription') {
-                            $current = Get-ExcludedSubscriptionState -Setting $setting
+                            $current = if ($setting.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $setting.Id).Ids) { $setting.Body } else { $null }
                         }
                         else {
                             $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $kind
@@ -159,7 +159,7 @@ try {
                         }
                         # 除外一覧は、作業前に入っていなかったこのSub IDだけを外す。ほかのSub IDと並び順は残す。
                         if ($kind -eq 'ExcludedSubscription') {
-                            Set-ExcludedSubscriptionState -Setting $setting -Expected $expectedBody
+                            Set-ExcludedSubscriptionList -Setting $setting -Expected $expectedBody
                             continue
                         }
                         # 診断設定が上限5件に達していたら、ほかの設定を消さずに止める。旧設定を追加できないため。
