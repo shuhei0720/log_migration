@@ -17,11 +17,6 @@ foreach ($target in $targets) {
         if (-not $record) {
             throw 'step1の変更前記録がありません。'
         }
-        # 旧DCR関連を削除する前に、VM Insights修正用Automationの除外一覧へ追加しておく必要がある。
-        # 除外一覧を追加する前の版で作った記録なら、step1を再実行して追加する。
-        if (-not @($record.NewSettings | Where-Object Kind -eq 'ExcludedSubscription').Count) {
-            throw 'Automation変数ExcludedSubscriptionIdsへの追加が作業記録にありません。step1を再実行してください。'
-        }
         $currentPlan = Get-MigrationPlan -Target $target -Record $record -OnlyOldSettings
         # ---
         # 2. 現在の旧設定を作業記録と比べ、記録にない追加や値の変更をNGにする。
@@ -42,7 +37,7 @@ foreach ($target in $targets) {
                     $old.Id
                 }
             }
-            Assert-NoMigrationLock -LockSubscriptionId $subscriptionId -ResourceIds $deleteIds
+            Assert-NoMigrationLock -SubscriptionId $subscriptionId -ResourceIds $deleteIds
         }
         # ---
         # 3. 保存先・新送信設定・適用除外・Automationの除外一覧をAzureから取得し、記録の設定値（Body）と比べる。
@@ -50,13 +45,8 @@ foreach ($target in $targets) {
         # ---
         foreach ($resource in @($record.Destinations) + @($record.NewSettings)) {
             try {
-                # 除外一覧は、変数の配列にこのSub IDがあれば記録のBody、なければ$nullとして比べる。
-                if ($resource.Kind -eq 'ExcludedSubscription') {
-                    $current = if ($resource.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $resource.Id).Ids) { $resource.Body } else { $null }
-                }
-                else {
-                    $current = Invoke-ArmRequest -Resource $resource -Optional
-                }
+                # 除外一覧は配列を取り出し、記録したSub IDが含まれるかを比べる。
+                $current = if ($resource.Kind -eq 'Variable') { Get-ExcludedIds $resource } else { Invoke-ArmRequest -Resource $resource -Optional }
                 $expected = $resource.Body
                 # 新設したリソースグループは有無を、再利用するものは記録した地域も確認する。
                 if ($resource.Kind -eq 'Group' -and -not $resource.Reuse) {

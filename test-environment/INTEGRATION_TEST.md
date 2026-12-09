@@ -4,7 +4,7 @@
 
 ## 1. 入力を用意する
 
-PowerShell 7とAzure CLIを使い、両サブスクリプションのOwnerでログインします。対象サブスクリプションを、管理グループで割り当てたポリシーから適用除外にできる権限も必要です。VM Insights修正用Automationアカウントの変数を読み書きし、ロックを読める権限（Automation Contributorなど）も必要です。2つとも同じ環境（prod・stg・dev）で使えることを確認します。
+PowerShell 7とAzure CLIを使い、両サブスクリプションのOwnerでログインします。対象サブスクリプションを、管理グループで割り当てたポリシーから適用除外にできる権限も必要です。VM Insights修正用Automationアカウントの変数を読み書きできる権限（Automation Contributorなど）も必要です。2つとも同じ環境（prod・stg・dev）で使えることを確認します。
 
 保存先Storageのパブリックネットワークは無効にします。片付けでBlobを削除できるよう、Private Endpointと名前解決を用意し、接続できる作業端末と対象Storageの`Storage Blob Data Owner`権限を使えることも、作成前に確認します。
 

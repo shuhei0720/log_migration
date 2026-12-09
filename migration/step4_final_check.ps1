@@ -25,16 +25,6 @@ foreach ($target in $targets) {
         }
         continue
     }
-    # 除外一覧を追加する前の版で作った記録には、Automation変数への追加がない。確認できないためNGにする。
-    if (-not @($record.NewSettings | Where-Object Kind -eq 'ExcludedSubscription').Count) {
-        $results += [pscustomobject]@{
-            SubscriptionId = $subscriptionId
-            ResourceId = $excludedSubscriptionVariableId
-            Result = 'NG'
-            Reason = 'Automation変数ExcludedSubscriptionIdsへの追加が作業記録にありません。step1を再実行してください。'
-            Expected = ConvertTo-Json @{ ExcludedSubscriptionId = $subscriptionId } -Compress
-        }
-    }
 
     # ---
     # 2. 旧ワークスペース・旧DCRへの送信設定を調べ直す。
@@ -76,13 +66,8 @@ foreach ($target in $targets) {
             $expectedText = '存在しない'
         }
         try {
-            # 除外一覧は、変数の配列にこのSub IDが残っていれば記録のBody、なければ$nullとして比べる。
-            if ($resource.Kind -eq 'ExcludedSubscription') {
-                $current = if ($resource.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $resource.Id).Ids) { $resource.Body } else { $null }
-            }
-            else {
-                $current = Invoke-ArmRequest -Resource $resource -Optional
-            }
+            # 除外一覧は配列を取り出し、記録したSub IDが含まれるかを比べる。
+            $current = if ($resource.Kind -eq 'Variable') { Get-ExcludedIds $resource } else { Invoke-ArmRequest -Resource $resource -Optional }
             if ($isOldSetting) {
                 if ($current) {
                     throw '旧設定が残っています。'

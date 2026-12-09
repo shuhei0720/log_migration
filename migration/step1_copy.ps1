@@ -36,13 +36,8 @@ foreach ($target in $targets) {
                 }
             }
         }
-        # VM Insights修正用Automationの変数ExcludedSubscriptionIdsの末尾へ、このSub IDを追加する。
-        # 変数は全Subで共有するため、記録には配列全体ではなく、一覧に入れるSub IDだけを残す。
-        $plan.NewSettings += @{
-            Id = $excludedSubscriptionVariableId
-            Kind = 'ExcludedSubscription'
-            Body = @{ ExcludedSubscriptionId = $subscriptionId }
-        }
+        # VM Insights修正用Automationの変数ExcludedSubscriptionIdsへ、このSub IDを追加する。共有の変数なので、記録にはSub IDだけを残す。
+        $plan.NewSettings += @{ Id = $excludedVariableId; Kind = 'Variable'; Body = $subscriptionId }
         $plan.Destinations += @{
             Id = $resourceGroupId
             Kind = 'Group'
@@ -276,15 +271,15 @@ foreach ($target in $targets) {
             }
         }
         # 適用除外・除外一覧・新DCR・新しい関連付けの作業前の値をBeforeへ入れ、切り戻しに使う。
+        # 除外一覧のBeforeは、作業前からSub IDが入っていればSub ID、なければ$nullになる。
         # 再実行では最初の値を使い、既存のDCR・関連付けで今回変更しない項目も残す。
-        # 除外一覧のBeforeは、作業前からSub IDが入っていればBodyと同じ値、入っていなければ$nullになる。
         foreach ($setting in @($plan.NewSettings | Where-Object Kind -ne 'Diagnostic')) {
             $saved = @($record.NewSettings | Where-Object Id -eq $setting.Id)
             if ($saved.Count) {
                 $setting.Before = $saved[0].Before
             }
-            elseif ($setting.Kind -eq 'ExcludedSubscription') {
-                $setting.Before = if ($setting.Body.ExcludedSubscriptionId -in (Get-ExcludedSubscriptionList -VariableId $setting.Id).Ids) { $setting.Body } else { $null }
+            elseif ($setting.Kind -eq 'Variable') {
+                $setting.Before = if ($subscriptionId -in (Get-ExcludedIds $setting)) { $subscriptionId }
             }
             else {
                 $setting.Before = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) -Kind $setting.Kind
@@ -354,14 +349,16 @@ foreach ($target in $targets) {
         # 同じ設定は書き込まず、作成・更新したものは直後にAzureから読み直して確認する。
         # ---
         $providersReady = $false
-        $resources = @($record.NewSettings | Where-Object Kind -eq 'Exemption')
-        $resources += @($record.NewSettings | Where-Object Kind -eq 'ExcludedSubscription')
+        $resources = @($record.NewSettings | Where-Object Kind -in 'Exemption', 'Variable')
         $resources += @($record.Destinations)
-        $resources += @($record.NewSettings | Where-Object { $_.Kind -notin @('Exemption', 'ExcludedSubscription', 'Diagnostic') })
+        $resources += @($record.NewSettings | Where-Object { $_.Kind -notin @('Exemption', 'Variable', 'Diagnostic') })
         foreach ($resource in $resources) {
-            # 除外一覧の変数は全Subで共有する。配列を読み直し、このSub IDがなければ末尾へ追加して確認する。
-            if ($resource.Kind -eq 'ExcludedSubscription') {
-                Set-ExcludedSubscriptionList -Setting $resource -Expected $resource.Body
+            # 除外一覧の変数にこのSub IDがなければ、配列の末尾へ追加する。
+            if ($resource.Kind -eq 'Variable') {
+                $ids = @(Get-ExcludedIds $resource)
+                if ($subscriptionId -notin $ids) {
+                    Set-ExcludedIds $resource ($ids + $subscriptionId)
+                }
                 continue
             }
             # 保存先とDCRに必要なAzureサービスを利用登録し、登録完了（Registered）を待ってから作成へ進む。

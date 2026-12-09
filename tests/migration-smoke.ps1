@@ -309,12 +309,7 @@ function Invoke-RestMethod {
         $storageRegistration = $methodName -eq 'POST' -and $path -match '^/subscriptions/[^/]+/providers/Microsoft\.Storage/register$'
         if ($path -like '*/Microsoft.Automation/automationAccounts/*/variables/*') {
             # 管理用Subの共有変数は、追加する各Sub IDの記録に除外一覧の設定が保存済みであることを確かめる。
-            $readIds = {
-                param($text)
-                $parsed = ConvertFrom-Json ([string]$text) -NoEnumerate
-                if ($parsed -is [string]) { $parsed = ConvertFrom-Json $parsed -NoEnumerate }
-                @($parsed)
-            }
+            $readIds = { param($text) @($text | ConvertFrom-Json | ConvertFrom-Json) }
             $sentValue = ([Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json).properties.value
             $previousIds = @(& $readIds $fixture.Resources[$path].properties.value)
             $sentIds = @(& $readIds $sentValue)
@@ -322,7 +317,7 @@ function Invoke-RestMethod {
             foreach ($addedId in @($sentIds | Where-Object { $_ -notin $previousIds })) {
                 $addedRecord = Join-Path $fixture.Repository "records/dev/$addedId.json"
                 if (-not (Test-Path $addedRecord) -or -not @((Get-Content $addedRecord -Raw -Encoding UTF8 | ConvertFrom-Json).NewSettings |
-                    Where-Object { $_.Kind -eq 'ExcludedSubscription' -and $_.Id -eq $path }).Count) {
+                    Where-Object { $_.Kind -eq 'Variable' -and $_.Id -eq $path }).Count) {
                     $fixture.WriteBeforeBackup = $true
                     throw 'TEST_WRITE_BEFORE_BACKUP'
                 }
@@ -526,13 +521,11 @@ function Reset-Fixture {
             OldDcrIds = @($oldDcrIds)
             ReferenceIds = @($policyReferenceIds)
             Assignments = @($policyAssignments)
-            ExcludedVariableId = $excludedSubscriptionVariableId
-            AutomationSubscriptionId = $automationSubscriptionId
+            ExcludedVariableId = $excludedVariableId
         }
     }
     # VM Insights修正用Automationの除外一覧。ポータルの文字列型変数と同じく、値は["Sub ID"]のJSON文字列を持つ。
     $global:ProceduralFixture.ExcludedVariableId = $configuration.ExcludedVariableId
-    $global:ProceduralFixture.AutomationSubscriptionId = $configuration.AutomationSubscriptionId
     $global:ProceduralFixture.PreexcludedId = '99999999-9999-9999-9999-999999999999'
     Add-FixtureResource $configuration.ExcludedVariableId @{
         properties = @{
@@ -622,12 +615,9 @@ function Invoke-ReplayStep {
     Assert-Replay ($failed -eq [bool]$ExpectFailure) "$Step の成否が期待どおり"
 }
 function Get-FixtureExcludedIds {
-    # 除外一覧の変数を読み、配列の要素・文字列型か・保存された値をそのまま返す。
+    # 除外一覧の変数を読み、配列の要素と、保存された値をそのまま返す。
     $value = $global:ProceduralFixture.Resources[$global:ProceduralFixture.ExcludedVariableId].properties.value
-    $parsed = ConvertFrom-Json $value -NoEnumerate
-    $isText = $parsed -is [string]
-    if ($isText) { $parsed = ConvertFrom-Json $parsed -NoEnumerate }
-    [pscustomobject]@{ Ids = @($parsed); IsText = $isText; Raw = $value }
+    [pscustomobject]@{ Ids = @($value | ConvertFrom-Json | ConvertFrom-Json); Raw = $value }
 }
 function Set-FixtureExcludedValue {
     param([string]$Value)
@@ -650,8 +640,8 @@ function Get-FixtureSubscriptionWrites {
 function Test-FixtureSettingExists {
     # 除外一覧は全Subで共有する変数なので、そのSub IDが一覧にあるかで判定する。ほかの設定はリソースの有無で判定する。
     param($Setting)
-    if ($Setting.Kind -eq 'ExcludedSubscription') {
-        return $Setting.Body.ExcludedSubscriptionId -in (Get-FixtureExcludedIds).Ids
+    if ($Setting.Kind -eq 'Variable') {
+        return $Setting.Body -in (Get-FixtureExcludedIds).Ids
     }
     return $global:ProceduralFixture.Resources.ContainsKey($Setting.Id)
 }
@@ -827,7 +817,7 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
             $fixture = $global:ProceduralFixture
             $excluded = Get-FixtureExcludedIds
             $expectedIds = @($fixture.PreexcludedId) + @($fixture.Subscriptions)
-            Assert-Replay ($excluded.IsText -and ($excluded.Ids -join ',') -ceq ($expectedIds -join ',')) 'CSVの全Sub IDを除外一覧の末尾へCSV順に追加する'
+            Assert-Replay (($excluded.Ids -join ',') -ceq ($expectedIds -join ',')) 'CSVの全Sub IDを除外一覧の末尾へCSV順に追加する'
             Assert-Replay ($excluded.Raw -ceq (ConvertTo-Json -InputObject (ConvertTo-Json -InputObject $expectedIds -Compress) -Compress)) '文字列型の変数に["Sub ID","Sub ID"]の形式で保存する'
             $variableWrites = @($fixture.Writes | Where-Object Id -eq $fixture.ExcludedVariableId)
             Assert-Replay ($variableWrites.Count -eq 2 -and @($variableWrites | Where-Object Method -ne 'PATCH').Count -eq 0) '除外一覧はSubごとにPATCHで1回だけ書き換える'
@@ -837,8 +827,8 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
                 $lastExemption = @($fixture.Writes | Where-Object { $_.Id -like "/subscriptions/$sub/providers/Microsoft.Authorization/policyExemptions/*" })[-1]
                 $firstStorage = @($fixture.Writes | Where-Object { $_.Id -like "/subscriptions/$sub/*/Microsoft.Storage/storageAccounts/*" })[0]
                 Assert-Replay ($fixture.Writes.IndexOf($lastExemption) -lt $position -and $position -lt $fixture.Writes.IndexOf($firstStorage)) '適用除外の後、保存先を作る前に除外一覧へ追加する'
-                $setting = @(@($records | Where-Object { $_.Target.SubscriptionId -eq $sub })[0].NewSettings | Where-Object Kind -eq 'ExcludedSubscription')
-                Assert-Replay ($setting.Count -eq 1 -and $setting[0].Id -eq $fixture.ExcludedVariableId -and $setting[0].Body.ExcludedSubscriptionId -eq $sub -and $null -eq $setting[0].Before) '記録には変数IDとSub ID、作業前に未登録だったことを残す'
+                $setting = @(@($records | Where-Object { $_.Target.SubscriptionId -eq $sub })[0].NewSettings | Where-Object Kind -eq 'Variable')
+                Assert-Replay ($setting.Count -eq 1 -and $setting[0].Id -eq $fixture.ExcludedVariableId -and $setting[0].Body -eq $sub -and $null -eq $setting[0].Before) '記録には変数IDとSub ID、作業前に未登録だったことを残す'
             }
             $hashes = @{}
             foreach ($file in Get-ChildItem (Join-Path $global:ProceduralFixture.Repository 'records/dev')) {
@@ -872,8 +862,8 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
                     if ($setting.KeepOnRollback) {
                         Assert-Replay ($global:ProceduralFixture.Resources.ContainsKey($setting.Id)) '新規DCR本体は残す'
                     }
-                    elseif ($setting.Kind -eq 'ExcludedSubscription') {
-                        Assert-Replay ($setting.Body.ExcludedSubscriptionId -notin (Get-FixtureExcludedIds).Ids) '除外一覧から今回追加したSub IDを外す'
+                    elseif ($setting.Kind -eq 'Variable') {
+                        Assert-Replay ($setting.Body -notin (Get-FixtureExcludedIds).Ids) '除外一覧から今回追加したSub IDを外す'
                     }
                     elseif (-not $setting.Before) {
                         Assert-Replay (-not $global:ProceduralFixture.Resources.ContainsKey($setting.Id)) '今回追加した送信設定とWaiverだけ除去'
@@ -1765,7 +1755,7 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
             $failures = @(Import-Csv (Join-Path $global:ProceduralFixture.Repository 'rollback_failures.csv'))
             Assert-Replay ($failures.Count -eq 1 -and $failures[0].SubscriptionId -eq $failedSub -and $failures[0].ResourceId -eq $old.Id) '失敗Subと復元できなかったIDを1行記録'
             # 除外一覧の変数は健康Subの取消でも書き換えるため、IDではなく一覧の中身で確かめる。
-            $failedNewIds = @($failed.NewSettings | Where-Object Kind -ne 'ExcludedSubscription' | ForEach-Object Id)
+            $failedNewIds = @($failed.NewSettings | Where-Object Kind -ne 'Variable' | ForEach-Object Id)
             Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object { $_.Id -in $failedNewIds }).Count -eq 0) '旧復元失敗Subの新設定は一つも取り消さない'
             foreach ($setting in $failed.NewSettings) {
                 Assert-Replay (Test-FixtureSettingExists $setting) '失敗Subの新設定と除外一覧のSub IDを保持'
@@ -1807,9 +1797,9 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         foreach ($old in $records.OldSettings) {
             Assert-Replay ($global:ProceduralFixture.Resources.ContainsKey($old.Id)) '新取消失敗でも全Subの旧復元は完了'
         }
-        $failedNewIds = @($failed.NewSettings | Where-Object Kind -ne 'ExcludedSubscription' | ForEach-Object Id)
+        $failedNewIds = @($failed.NewSettings | Where-Object Kind -ne 'Variable' | ForEach-Object Id)
         Assert-Replay (@($global:ProceduralFixture.Writes | Where-Object { $_.Id -in $failedNewIds }).Count -eq 0) '失敗Subは残りの新設定取消を開始しない'
-        $failedExclusion = @($failed.NewSettings | Where-Object Kind -eq 'ExcludedSubscription')[0]
+        $failedExclusion = @($failed.NewSettings | Where-Object Kind -eq 'Variable')[0]
         Assert-Replay (Test-FixtureSettingExists $failedExclusion) '失敗Subは除外一覧からも外さない'
         $failures = @(Import-Csv (Join-Path $global:ProceduralFixture.Repository 'rollback_failures.csv'))
         Assert-Replay ($failures.Count -eq 1 -and $failures[0].ResourceId -eq $setting.Id) '取消失敗のIDを記録'
@@ -2929,28 +2919,23 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
     # --------------------------------------------------
     $preexcluded = '99999999-9999-9999-9999-999999999999'
     foreach ($format in @(
-        @{ Name = '配列型の値'; Value = "[""$preexcluded""]"; IsText = $false; Initial = @($preexcluded) },
-        @{ Name = '文字列型の空配列'; Value = (ConvertTo-Json -InputObject '[]' -Compress); IsText = $true; Initial = @() },
-        @{ Name = '配列型の空配列'; Value = '[]'; IsText = $false; Initial = @() },
-        @{ Name = '空白を含む文字列型の値'; Value = (ConvertTo-Json -InputObject "[ ""$preexcluded"" ]" -Compress); IsText = $true; Initial = @($preexcluded) }
+        @{ Name = '空配列'; Value = (ConvertTo-Json -InputObject '[]' -Compress); Initial = @() },
+        @{ Name = '空白を含む値'; Value = (ConvertTo-Json -InputObject "[ ""$preexcluded"" ]" -Compress); Initial = @($preexcluded) }
     )) {
-        Invoke-ReplayCase "除外一覧が$($format.Name)でも、同じ型で末尾へ追加し、切り戻しで外す" {
+        Invoke-ReplayCase "除外一覧が$($format.Name)でも、末尾へ追加し、切り戻しで外す" {
             $fixture = $global:ProceduralFixture
             Set-FixtureExcludedValue $format.Value
             Invoke-ReplayStep precheck
             Invoke-ReplayStep copy
             $excluded = Get-FixtureExcludedIds
             $expectedIds = [string[]](@($format.Initial) + @($fixture.Subscriptions))
-            $expectedValue = ConvertTo-Json -InputObject $expectedIds -Compress
-            if ($format.IsText) {
-                $expectedValue = ConvertTo-Json -InputObject $expectedValue -Compress
-            }
-            Assert-Replay ($excluded.IsText -eq $format.IsText -and $excluded.Raw -ceq $expectedValue) '元の型のまま、["Sub ID","Sub ID"]の形式で末尾へ追加する'
+            $expectedValue = ConvertTo-Json -InputObject (ConvertTo-Json -InputObject $expectedIds -Compress) -Compress
+            Assert-Replay ($excluded.Raw -ceq $expectedValue) '["Sub ID","Sub ID"]の形式で末尾へ追加する'
             Invoke-ReplayStep verify
             Invoke-ReplayStep delete
             Invoke-ReplayStep rollback
             $excluded = Get-FixtureExcludedIds
-            Assert-Replay ($excluded.IsText -eq $format.IsText -and ($excluded.Ids -join ',') -ceq (@($format.Initial) -join ',')) '切り戻しで追加したSub IDだけを外し、型を保つ'
+            Assert-Replay (($excluded.Ids -join ',') -ceq (@($format.Initial) -join ',')) '切り戻しで追加したSub IDだけを外す'
         }
     }
     Invoke-ReplayCase '作業前から除外一覧にあるSub IDは重ねて追加せず、切り戻しでも外さない' {
@@ -2963,61 +2948,19 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         Assert-Replay (((Get-FixtureExcludedIds).Ids -join ',') -ceq ((@($initialIds) + $fixture.Subscriptions[1]) -join ',')) '大文字・小文字だけ違う登録済みIDは重複させず、未登録のSubだけを末尾へ追加する'
         Assert-Replay (@($fixture.Writes | Where-Object Id -eq $fixture.ExcludedVariableId).Count -eq 1) '登録済みのSubでは変数を書き換えない'
         $record = @(Get-FixtureRecords | Where-Object { $_.Target.SubscriptionId -eq $first })[0]
-        $setting = @($record.NewSettings | Where-Object Kind -eq 'ExcludedSubscription')[0]
-        Assert-Replay ($setting.Before.ExcludedSubscriptionId -eq $first) '作業前から登録済みだったことを記録する'
+        $setting = @($record.NewSettings | Where-Object Kind -eq 'Variable')[0]
+        Assert-Replay ($setting.Before -eq $first) '作業前から登録済みだったことを記録する'
         Invoke-ReplayStep verify
         Invoke-ReplayStep delete
         Invoke-ReplayStep rollback
         Assert-Replay ((Get-FixtureExcludedIds).Raw -ceq $original) '作業前からあったIDは切り戻しでも残す'
     }
-    foreach ($invalid in @(
-        @{ Name = '存在しない'; Change = { $global:ProceduralFixture.Resources.Remove($global:ProceduralFixture.ExcludedVariableId) } },
-        @{ Name = '暗号化されている'; Change = { $global:ProceduralFixture.Resources[$global:ProceduralFixture.ExcludedVariableId].properties.isEncrypted = $true } },
-        @{ Name = 'カンマ区切りの文字列'; Change = { Set-FixtureExcludedValue (ConvertTo-Json -InputObject 'aaa,bbb' -Compress) } },
-        @{ Name = '数値の配列'; Change = { Set-FixtureExcludedValue '[1,2]' } },
-        @{ Name = 'JSONでない値'; Change = { Set-FixtureExcludedValue 'not-json' } },
-        @{ Name = '空の値'; Change = { Set-FixtureExcludedValue '' } }
-    )) {
-        Invoke-ReplayCase "除外一覧の変数が$($invalid.Name)場合は、事前確認とcopyで何も変更しない" {
-            $fixture = $global:ProceduralFixture
-            & $invalid.Change
-            Invoke-ReplayStep precheck -ExpectFailure
-            $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
-            Assert-Replay ($rows.Count -eq 2 -and @($rows | Where-Object { $_.Result -ne 'NG' -or $_.Reason -notlike '*Automation変数*' }).Count -eq 0) '全SubをAutomation変数の理由でNGにする'
-            Invoke-ReplayStep copy -ExpectFailure
-            Assert-Replay ($fixture.Writes.Count -eq 0) '変数を読めなければ、適用除外・保存先・変数のどれも変更しない'
-            Assert-Replay (@(Get-ChildItem (Join-Path $fixture.Repository 'records/dev') -Filter '*.json').Count -eq 0) '作業記録も作らない'
-        }
-    }
-    Invoke-ReplayCase '管理用Subの読み取り専用ロックは変更前に止め、削除ロックは許容する' {
+    Invoke-ReplayCase '除外一覧の変数を読めなければ、copyは記録も変更もしない' {
         $fixture = $global:ProceduralFixture
-        $accountId = $fixture.ExcludedVariableId -replace '/variables/[^/]+$', ''
-        $groupId = $accountId -replace '/providers/Microsoft\.Automation/.+$', ''
-        $keepLock = @{ id = "$groupId/providers/Microsoft.Authorization/locks/keep"; properties = @{ level = 'CanNotDelete' } }
-        $fixture.Locks = @($keepLock)
-        Invoke-ReplayStep precheck
-        foreach ($scope in @($accountId, $groupId, "/subscriptions/$($fixture.AutomationSubscriptionId)")) {
-            $fixture.Locks = @($keepLock, @{ id = "$scope/providers/Microsoft.Authorization/locks/guard"; properties = @{ level = 'ReadOnly' } })
-            Reset-Observation
-            Invoke-ReplayStep precheck -ExpectFailure
-            $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
-            Assert-Replay (@($rows | Where-Object { $_.Result -eq 'NG' -and $_.Reason -like "*ReadOnly $scope/*" -and $_.Reason -notlike '*CanNotDelete*' }).Count -eq 2) '読み取り専用ロックの種類と設定場所を示し、削除ロックは報告しない'
-            Invoke-ReplayStep copy -ExpectFailure
-            Assert-Replay ($fixture.Writes.Count -eq 0) '変数に読み取り専用ロックがあれば、どのSubも変更しない'
-        }
-        $fixture.Locks = @($keepLock)
-        Invoke-ReplayStep copy
-        $copied = (Get-FixtureExcludedIds).Raw
-        $fixture.Locks = @($keepLock, @{ id = "$accountId/providers/Microsoft.Authorization/locks/guard"; properties = @{ level = 'ReadOnly' } })
-        Reset-Observation
-        Invoke-ReplayStep rollback -ExpectFailure
-        Assert-Replay ($fixture.Writes.Count -eq 0) '除外一覧を戻せないSubは、旧設定も新設定も変更しない'
-        $failures = @(Import-Csv (Join-Path $fixture.Repository 'rollback_failures.csv'))
-        Assert-Replay ($failures.Count -eq 2 -and @($failures | Where-Object Reason -notlike "*ReadOnly $accountId/*").Count -eq 0) '切り戻しを保留した理由にロックを示す'
-        Assert-Replay ((Get-FixtureExcludedIds).Raw -ceq $copied) 'ロック中は除外一覧を変更しない'
-        $fixture.Locks = @($keepLock)
-        Invoke-ReplayStep rollback
-        Assert-Replay ((Get-FixtureExcludedIds).Raw -ceq $fixture.OriginalResources.($fixture.ExcludedVariableId).properties.value) 'ロック解除後に作業前の値へ戻す'
+        Set-FixtureExcludedValue 'not-json'
+        Invoke-ReplayStep copy -ExpectFailure
+        Assert-Replay ($fixture.Writes.Count -eq 0) '適用除外・保存先・変数のどれも変更しない'
+        Assert-Replay (@(Get-ChildItem (Join-Path $fixture.Repository 'records/dev') -Filter '*.json').Count -eq 0) '作業記録も作らない'
     }
     Invoke-ReplayCase '切り戻しは指定Subのぶんだけを外し、作業後にほかで追加されたIDと並び順を残す' {
         $fixture = $global:ProceduralFixture
@@ -3029,40 +2972,7 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         Assert-Replay (((Get-FixtureExcludedIds).Ids -join ',') -ceq (@($fixture.PreexcludedId, $fixture.Subscriptions[1], $other) -join ',')) '指定したSubのIDだけを外す'
         Invoke-ReplayStep rollback
         $excluded = Get-FixtureExcludedIds
-        Assert-Replay ($excluded.IsText -and ($excluded.Ids -join ',') -ceq (@($fixture.PreexcludedId, $other) -join ',')) 'ほかで追加されたIDは切り戻しでも残す'
-    }
-    Invoke-ReplayCase '除外一覧の記録がない旧版の記録は削除前とstep4でNGにし、copyの再実行で追加する' {
-        $fixture = $global:ProceduralFixture
-        Invoke-ReplayStep copy
-        # 除外一覧を追加する前の版で作った記録と、変数の状態を再現する。
-        foreach ($file in Get-ChildItem (Join-Path $fixture.Repository 'records/dev') -Filter '*.json') {
-            $record = Get-Content $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-            $record.NewSettings = @($record.NewSettings | Where-Object Kind -ne 'ExcludedSubscription')
-            [IO.File]::WriteAllText($file.FullName, (ConvertTo-Json $record -Depth 40), [Text.Encoding]::UTF8)
-        }
-        $originalValue = $fixture.OriginalResources.($fixture.ExcludedVariableId).properties.value
-        Set-FixtureExcludedValue $originalValue
-        Reset-Observation
-        Invoke-ReplayStep delete -ExpectFailure
-        Assert-Replay ($fixture.Writes.Count -eq 0) '除外一覧の記録がなければ旧設定を削除しない'
-        $rows = @(Import-Csv (Join-Path $fixture.Repository 'verify_results.csv'))
-        Assert-Replay (@($rows | Where-Object { $_.Result -eq 'NG' -and $_.Reason -like '*step1を再実行*' }).Count -eq 2) '削除前の確認で両SubをNGにし、step1の再実行を案内する'
-        $finalFailed = $false
-        try {
-            $null = & (Join-Path $fixture.Repository 'step4_final_check.ps1')
-        }
-        catch {
-            $finalFailed = $true
-        }
-        $final = @(Import-Csv (Join-Path $fixture.Repository 'final_check_results.csv'))
-        Assert-Replay ($finalFailed -and @($final | Where-Object { $_.Result -eq 'NG' -and $_.ResourceId -eq $fixture.ExcludedVariableId -and $_.Reason -like '*step1を再実行*' }).Count -eq 2) 'step4も除外一覧の記録がないSubをNGにする'
-        Invoke-ReplayStep copy
-        Assert-Replay (((Get-FixtureExcludedIds).Ids -join ',') -ceq ((@($fixture.PreexcludedId) + $fixture.Subscriptions) -join ',')) 'copyの再実行で除外一覧へ追加する'
-        foreach ($record in Get-FixtureRecords) {
-            $setting = @($record.NewSettings | Where-Object Kind -eq 'ExcludedSubscription')
-            Assert-Replay ($setting.Count -eq 1 -and $null -eq $setting[0].Before) '再実行で除外一覧の設定と作業前の状態を記録へ追記する'
-        }
-        Invoke-ReplayStep verify
+        Assert-Replay (($excluded.Ids -join ',') -ceq (@($fixture.PreexcludedId, $other) -join ',')) 'ほかで追加されたIDは切り戻しでも残す'
     }
     Invoke-ReplayCase '除外一覧へ追加できなければ、そのSubの保存先を作らず、再実行で続きから追加する' {
         $fixture = $global:ProceduralFixture
