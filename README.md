@@ -8,6 +8,7 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 |[本番作業後のチェックリスト](migration/POST_MIGRATION_CHECKS.md)|旧設定の削除後に、移行結果を確認して作業完了を判定する|
 |[コード学習ガイド](migration/CODE_LEARNING.md)|コードを上から読み、各部分の処理を理解する|
 |[環境別CSVの作成](tools/README.md)|管理グループとalert用リソースグループから、移行先の名前を作る|
+|[実行時間の見積り](tools/ESTIMATE.md)|管理グループ配下の件数を読み取り、移行スクリプトの実行時間を見積もる|
 |[テスト環境の作成](test-environment/README.md)|既存VNetと会社ポリシーを使い、移行テスト用のリソースを作る|
 |[2サブスクリプションでの総合テスト手順](test-environment/INTEGRATION_TEST.md)|正常系と、複製後・旧設定削除後の切り戻しを確認する|
 |`tests/`|Azureへの通信を試験用の応答に置き換えて、コードを検証する|
