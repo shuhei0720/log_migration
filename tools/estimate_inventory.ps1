@@ -122,7 +122,7 @@ $missing = @(foreach ($id in @($settings.WorkspaceId) + $settings.DcrIds) {
     }
 })
 if ($missing.Count) {
-    throw "先頭の設定にある$Environment のワークスペース・旧DCRを取得できません。IDを確認してください。`n$($missing -join "`n")"
+    throw "先頭の設定にある$($Environment)のワークスペース・旧DCRを取得できません。IDを確認してください。`n$($missing -join "`n")"
 }
 $started = [Diagnostics.Stopwatch]::StartNew()
 $enabledIds = @(Get-AzureList "$armBase/subscriptions?api-version=2022-12-01" | Where-Object state -eq 'Enabled' | ForEach-Object { $_.subscriptionId })
