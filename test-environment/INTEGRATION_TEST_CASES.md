@@ -79,7 +79,7 @@ Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数
 |追加したDCR関連付け|VM・VMSSに`dcr-<run>-rb1-a`・`dcr-<run>-rb1-b`を参照する関連付けが存在しない|未実施|
 |移行先DCR本体|`dcr-<run>-rb1-a`・`dcr-<run>-rb1-b`がCSVのResourceGroup内に存在する。今回作成した本体はrecordsのBody、作業前からあった本体はBeforeの内容と一致する|未実施|
 |適用除外|今回作った指定名の適用除外が存在しない。作業前からあったものは適用先ID・除外ポリシー・期限が作業前に保存した値と一致する|未実施|
-|Automationの除外一覧|変数の値が、作業前に保存した値と一致する|未実施|
+|Automationの除外一覧|変数の配列の要素と並び順が、作業前に保存した値と一致する|未実施|
 |保存先|CSVのResourceGroup内にWorkspaceNameのLog AnalyticsとEvent・Syslogテーブルが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する|未実施|
 
 <a id="t05"></a>
@@ -137,7 +137,7 @@ Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数
 |追加したDCR関連付け|VM・VMSSに`dcr-<run>-n01-a`・`dcr-<run>-n01-b`を参照する関連付けが存在しない|未実施|
 |移行先DCR本体|`dcr-<run>-n01-a`・`dcr-<run>-n01-b`がCSVのResourceGroup内に存在する。今回作成した本体はrecordsのBody、作業前からあった本体はBeforeの内容と一致する|未実施|
 |適用除外|今回作った指定名の適用除外が存在しない。作業前からあったものは適用先ID・除外ポリシー・期限が作業前に保存した値と一致する|未実施|
-|Automationの除外一覧|変数の値が、作業前に保存した値と一致する|未実施|
+|Automationの除外一覧|変数の配列の要素と並び順が、作業前に保存した値と一致する|未実施|
 |保存先と旧DCR本体|CSVのLog AnalyticsとEvent・Syslogが存在する。両Subで、recordsに記録された各地域のストレージアカウントが存在する。旧DCR2本のID・収集条件・送信先IDが作業前に保存した値と一致する|未実施|
 |既存VNetとサブネット|アドレス空間・サブネット範囲・委任・NSG・ルートテーブルが作業前に保存した値と一致する|未実施|
 
