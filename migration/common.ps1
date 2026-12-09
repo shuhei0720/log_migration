@@ -12,6 +12,7 @@ $newDiagnosticSettingName = 'setByAzurePlatformTeam'
 $location = 'japaneast'
 
 # 環境ごとの旧DCRとポリシー割り当てを指定し、後で完全なIDへ組み立てる。
+# AutomationAccountIdは、VM Insights修正用Automationアカウント。その変数ExcludedSubscriptionIdsへ移行するSub IDを追加する。
 # policyReferenceIdsは、initiative-<環境名>イニシアティブで除外する参照IDを指定する。
 $environmentSettings = @{
     prod = @{
@@ -20,6 +21,7 @@ $environmentSettings = @{
         DcrNames = @('dcr-hub-prod-vmInsights-01', 'logrule-hub-prod-vm-01')
         ManagementGroup = 'producrion'
         Assignments = @('6d924f0fa7a04145a1a00741', '71c38b62acf0433eb459b65b', '8dbf4e4a9a164f62969dc0ec')
+        AutomationAccountId = '/subscriptions/04fa21cc-4c6b-47cc-83f3-2c2ef7e3c8c8/resourceGroups/rg-hub-prod-automation-01/providers/Microsoft.Automation/automationAccounts/aa-hub-prod-vminsightsfix-01'
     }
     stg = @{
         HubSubscriptionId = '40c16c7d-02f5-4529-ba94-8b754ccdb03e'
@@ -27,6 +29,7 @@ $environmentSettings = @{
         DcrNames = @('dcr-hub-stg-vmInsights-01', 'logrule-hub-stg-vm-01')
         ManagementGroup = 'staging'
         Assignments = @('c0ddff1ad793418fb57fa3eb', '4ad819eb50c447a8a80b6c90', '75e82ef79a3447c3acab3d83')
+        AutomationAccountId = '/subscriptions/03035d02-180e-40bf-8c54-8bc3bac3b28b/resourceGroups/rg-hub-stg-automation-01/providers/Microsoft.Automation/automationAccounts/aa-hub-stg-vminsightsfix-01'
     }
     dev = @{
         HubSubscriptionId = '43fc6c39-e53d-449d-9871-6d66f95ed2f3'
@@ -34,6 +37,7 @@ $environmentSettings = @{
         DcrNames = @('dcr-hub-sand-vmInsights-01', 'logrule-hub-sand-vm-01')
         ManagementGroup = 'sandbox'
         Assignments = @('f6f0b49f9bd34e8fbb2c0304', '17fb86c1d07349769ff9b1a4', '0073f42c7cba4eef8454e06e')
+        AutomationAccountId = '/subscriptions/5c717140-1b81-46bc-a254-167e978997d6/resourceGroups/rg-hub-sand-automation-01/providers/Microsoft.Automation/automationAccounts/aa-hub-sand-vminsightsfix-01'
     }
 }
 $policyReferenceIds = @(
@@ -58,6 +62,7 @@ $parallelLimit = 5
 $commonScript = $PSCommandPath
 $diagnosticPath = '/providers/Microsoft.Insights/diagnosticSettings'
 $associationPath = '/providers/Microsoft.Insights/dataCollectionRuleAssociations'
+$excludedSubscriptionVariableName = 'ExcludedSubscriptionIds'
 $storageSettingPaths = @{
     Blob = 'blobServices/default'
     Lifecycle = 'managementPolicies/default'
@@ -75,6 +80,7 @@ $apiVersions = @{
     Dcr = '2024-03-11'
     Association = '2024-03-11'
     Diagnostic = '2021-05-01-preview'
+    ExcludedSubscription = '2023-11-01'
 }
 # ---
 # 指定した環境から旧DCR・ポリシーのIDと、作業記録の保存先を決める。
@@ -97,6 +103,10 @@ $policyAssignments = @(for ($index = 0; $index -lt 3; $index++) {
         })
     }
 })
+# VM Insights修正用Automationが、移行したSubへ旧DCRの関連付けを戻さないよう、除外一覧の変数へSub IDを加える。
+# 変数は管理用サブスクリプションにあるため、そのIDでロックを調べる。
+$excludedSubscriptionVariableId = "$($settings.AutomationAccountId)/variables/$excludedSubscriptionVariableName"
+$automationSubscriptionId = ($settings.AutomationAccountId -split '/')[2]
 # 今回の移行条件を、再実行時に作業記録と比べる値としてまとめる。
 $migrationContext = @{
     Environment = $environment
@@ -472,6 +482,118 @@ function Read-MigrationRecord {
     return $record
 }
 
+function Get-ExcludedSubscriptionList {
+    <#
+    .SYNOPSIS
+    Automation変数ExcludedSubscriptionIdsを読み、除外するサブスクリプションIDの一覧を返す。
+    .DESCRIPTION
+    VM Insights修正用Automationアカウントの変数を取得し、["Sub ID","Sub ID"]形式の配列を取り出す。
+    Automationは変数の値をJSONで保持する。文字列型の変数なら、文字列の中身をもう一度JSONとして読む。
+    変数がない、暗号化されている、または値が文字列の配列でない場合は、書き換えずに止めるためエラーにする。
+    書き戻すときに元と同じ型で保存できるよう、文字列型の変数かどうかも返す。
+    .PARAMETER VariableId
+    Automation変数のリソースID。
+    .OUTPUTS
+    System.Collections.Hashtable
+    Ids（配列の要素を並び順どおりに入れた文字列の配列）と、IsText（文字列型の変数なら$true）を持つ辞書。
+    #>
+    param([string]$VariableId)
+    $variable = Invoke-ArmRequest $VariableId -ApiVersion $apiVersions.ExcludedSubscription -Optional
+    if (-not $variable) {
+        throw "Automation変数がありません: $VariableId"
+    }
+    if ($variable.properties.isEncrypted) {
+        throw "暗号化されたAutomation変数は読み書きできません: $VariableId"
+    }
+    # 値を読めない場合も、下の形式確認でエラーにする。
+    $value = $null
+    $isText = $false
+    try {
+        $value = ConvertFrom-Json ([string]$variable.properties.value) -NoEnumerate
+        if ($value -is [string]) {
+            $isText = $true
+            $value = ConvertFrom-Json $value -NoEnumerate
+        }
+    }
+    catch {
+        $value = $null
+    }
+    if ($value -isnot [array] -or @($value | Where-Object { $_ -isnot [string] }).Count) {
+        throw "Automation変数の値が[""Sub ID"",""Sub ID""]の形式ではありません: $VariableId"
+    }
+    return @{
+        Ids = [string[]]$value
+        IsText = $isText
+    }
+}
+
+function Get-ExcludedSubscriptionState {
+    <#
+    .SYNOPSIS
+    対象サブスクリプションのIDが、Automation変数の除外一覧に入っているか調べる。
+    .DESCRIPTION
+    作業記録の設定1件を受け取り、変数の配列に記録したSub IDがあるかを、大文字・小文字を区別せずに調べる。
+    入っていれば記録のBodyと同じ形の辞書を、なければ$nullを返す。
+    ほかの設定と同じく、Test-ConfigurationでBody（追加後）・Before（作業前）と比べるための値になる。
+    .PARAMETER Setting
+    作業記録の設定1件。Idは変数のID、Body.ExcludedSubscriptionIdは除外一覧に入れるSub ID。
+    .OUTPUTS
+    System.Collections.Hashtable
+    Sub IDが一覧にあれば@{ ExcludedSubscriptionId = Sub ID }、なければ$null。
+    #>
+    param($Setting)
+    $subscriptionIdToFind = $Setting.Body.ExcludedSubscriptionId
+    $list = Get-ExcludedSubscriptionList -VariableId $Setting.Id
+    if ($subscriptionIdToFind -in $list.Ids) {
+        return @{ ExcludedSubscriptionId = $subscriptionIdToFind }
+    }
+    return $null
+}
+
+function Set-ExcludedSubscriptionState {
+    <#
+    .SYNOPSIS
+    Automation変数の除外一覧へ、対象サブスクリプションのIDを追加する、または取り除く。
+    .DESCRIPTION
+    Expectedに記録のBodyを渡すと、Sub IDが一覧になければ配列の末尾へ追加する。$nullを渡すと、そのSub IDだけを取り除く。
+    ほかの要素と並び順は変えない。値は["Sub ID","Sub ID"]の形式にし、元の変数と同じ型で書き戻す。
+    すでに期待どおりなら書き込まない。書き込んだ後はAzureから読み直し、予定した配列と同じか確かめる。
+    .PARAMETER Setting
+    作業記録の設定1件。Idは変数のID、Body.ExcludedSubscriptionIdは追加・削除するSub ID。
+    .PARAMETER Expected
+    設定後の状態。記録のBodyなら一覧に入れ、$nullなら一覧から外す。
+    .OUTPUTS
+    なし。変数を読めない場合や、書き込んだ値を確認できない場合はエラーにする。
+    #>
+    param($Setting, $Expected)
+    $subscriptionIdToChange = $Setting.Body.ExcludedSubscriptionId
+    $list = Get-ExcludedSubscriptionList -VariableId $Setting.Id
+    if (($subscriptionIdToChange -in $list.Ids) -eq ($null -ne $Expected)) {
+        return
+    }
+    # 追加は末尾へ。削除は大文字・小文字の違う同じIDもまとめて外し、ほかの要素は順番どおり残す。
+    if ($null -ne $Expected) {
+        $ids = [string[]](@($list.Ids) + $subscriptionIdToChange)
+    }
+    else {
+        $ids = [string[]]@($list.Ids | Where-Object { $_ -ne $subscriptionIdToChange })
+    }
+    $value = ConvertTo-Json -InputObject $ids -Compress
+    if ($list.IsText) {
+        $value = ConvertTo-Json -InputObject $value -Compress
+    }
+    # PATCHで値だけを送り、変数の説明や暗号化の設定は変えない。
+    $null = Invoke-ArmRequest $Setting.Id -Method Patch -ApiVersion $apiVersions.ExcludedSubscription -Body @{
+        name = ($Setting.Id -split '/')[-1]
+        properties = @{ value = $value }
+    }
+    $after = Get-ExcludedSubscriptionList -VariableId $Setting.Id
+    if ($after.IsText -ne $list.IsText -or $after.Ids.Count -ne $ids.Count -or
+        @(for ($index = 0; $index -lt $ids.Count; $index++) { if ($after.Ids[$index] -cne $ids[$index]) { $index } }).Count) {
+        throw "Automation変数の更新後の確認が一致しません: $($Setting.Id)"
+    }
+}
+
 # ---
 # CSVの各行を検査し、サブスクリプションIDと保存先IDを補った対象一覧targetsを作る。
 # ストレージ名のjpeを置き換えるために、Azureの地域略称も取得する。
@@ -545,6 +667,7 @@ function Get-MigrationPlan {
     対象に直接付いたロックと親から継承したロックを確認してから、必要ならMicrosoft.Storageを登録してストレージ名の空きを調べる。
     新診断設定は、作業記録にない同名設定がある場合や、追加後に1リソース当たり5件を超える場合は作成できない。
     指定ポリシーが適用されていない場合も、エラーで止める。
+    VM Insights修正用Automationの変数ExcludedSubscriptionIdsが文字列の配列でない場合や、読み取り専用ロックがある場合も止める。
     作成先のID・名前・地域は、一時的な項目（Discovery）にまとめて返す。
     step1_copyはDiscoveryからAzureへ送る設定値を作り、JSONへ保存する前にDiscoveryを除く。
     OnlyOldSettingsを付けた場合は旧設定だけを集め、名前やポリシーなど作成前の確認は省く。Azureの設定は変えない。
@@ -744,6 +867,8 @@ function Get-MigrationPlan {
             throw "イニシアティブに参照IDがありません: $referenceId"
         }
     }
+    # VM Insights修正用Automationの除外一覧が、Sub IDを追加できる["Sub ID","Sub ID"]形式か確認する。
+    $null = Get-ExcludedSubscriptionList -VariableId $excludedSubscriptionVariableId
 
     # 作成先のID・名前・地域をまとめる一時項目。Azureへ送る設定値はstep1_copyで作る。
     $discovery = @{
@@ -933,7 +1058,9 @@ function Get-MigrationPlan {
         $Record.Destinations.Id
         $Record.NewSettings.Id
     )
-    Assert-NoMigrationLock -SubscriptionId $subscriptionId -ResourceIds $lockTargetIds
+    Assert-NoMigrationLock -LockSubscriptionId $subscriptionId -ResourceIds $lockTargetIds
+    # 除外一覧の変数は管理用サブスクリプションにある。値を書き換えるだけで削除しないため、読み取り専用ロックを調べる。
+    Assert-NoMigrationLock -LockSubscriptionId $automationSubscriptionId -ResourceIds @($excludedSubscriptionVariableId) -Levels @('ReadOnly')
 
     if ($newStorageNames.Count) {
         # 未登録のまま名前を確認するとSubscriptionNotFoundになるため、同じSubでは一度だけ登録する。
@@ -972,14 +1099,18 @@ function Assert-NoMigrationLock {
     .DESCRIPTION
     サブスクリプション内のロックを全ページ取得し、各ロックの設定場所と対象IDを照合する。
     直接付いたロックと、サブスクリプション・RG・親リソースから継承したロックの種類、ID、影響する対象の例を報告する。
-    .PARAMETER SubscriptionId
-    ロックを調べるサブスクリプションのID。
+    .PARAMETER LockSubscriptionId
+    ロックを調べるサブスクリプションのID。管理用サブスクリプションも指定できる。
+    認証には呼び出し元の$subscriptionIdのトークンを使うため、引数名を変えて上書きしない。
     .PARAMETER ResourceIds
     この工程の対象となる設定やリソースのID。対象がなければAzureへ問い合わせない。
+    .PARAMETER Levels
+    止めるロックの種類。省略するとReadOnlyとCanNotDeleteの両方。
+    書き換えるだけで削除しない対象では、ReadOnlyだけを指定する。
     .OUTPUTS
     なし。対象にロックがある場合や一覧を取得できない場合はエラーにする。
     #>
-    param([string]$SubscriptionId, [string[]]$ResourceIds)
+    param([string]$LockSubscriptionId, [string[]]$ResourceIds, [string[]]$Levels = @('ReadOnly', 'CanNotDelete'))
     # 親のIDごとに対象を1件控える。対象数が多くても、ロック1件につき辞書を1回引けば判定できる。
     $targetAtScope = @{}
     foreach ($id in $ResourceIds) {
@@ -995,7 +1126,7 @@ function Assert-NoMigrationLock {
     }
 
     $blockingLocks = @()
-    $url = "https://management.azure.com/subscriptions/$SubscriptionId/providers/Microsoft.Authorization/locks?api-version=2016-09-01"
+    $url = "https://management.azure.com/subscriptions/$LockSubscriptionId/providers/Microsoft.Authorization/locks?api-version=2016-09-01"
     while ($url) {
         $page = Invoke-ArmRequest -ResourceId $url
         if ($page.value -isnot [array]) {
@@ -1013,6 +1144,9 @@ function Assert-NoMigrationLock {
             if ($targetAtScope.ContainsKey($scope)) {
                 if ($level -notin @('ReadOnly', 'CanNotDelete')) {
                     throw "ロックの種類を確認できません: $($lock.id)"
+                }
+                if ($level -notin $Levels) {
+                    continue
                 }
                 $blockingLocks += "$level $($lock.id) (対象: $($targetAtScope[$scope]))"
             }

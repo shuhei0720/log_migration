@@ -30,7 +30,14 @@ $records = @(foreach ($file in $recordFiles) {
         }
         $record = Read-MigrationRecord -Target $saved.Target
         # 別SubのIDが混ざった記録では、そのSubの復元・取消を始めない。
+        # 除外一覧の変数だけは管理用サブスクリプションにある。今回の環境の変数に、このSub IDを入れた記録だけを許可する。
         foreach ($setting in @($record.OldSettings) + @($record.NewSettings) + @($record.Destinations)) {
+            if ($setting.Kind -eq 'ExcludedSubscription') {
+                if ($setting.Id -ne $excludedSubscriptionVariableId -or $setting.Body.ExcludedSubscriptionId -ne $subscriptionId) {
+                    throw "記録の除外一覧が今回の環境・対象Subと一致しません: $($setting.Id)"
+                }
+                continue
+            }
             if ($setting.Id -notlike "/subscriptions/$subscriptionId/*") {
                 throw "記録の設定IDが対象Sub以外です: $($setting.Id)"
             }
@@ -60,13 +67,20 @@ try {
         $setting = $null
         try {
             $pendingIds = [System.Collections.Generic.List[string]]::new()
+            $automationPendingIds = [System.Collections.Generic.List[string]]::new()
             $oldIds = @{}
             foreach ($old in $record.OldSettings) { $oldIds[$old.Id] = $true }
             foreach ($setting in @($record.OldSettings) + @($record.NewSettings)) {
                 if ($setting.KeepOnRollback -or ($setting.Kind -eq 'Exemption' -and $setting.Before)) {
                     continue
                 }
-                $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $setting.Kind
+                # 除外一覧は、変数の配列にこのSub IDがあるかを、Body（追加後）・Before（作業前）と比べる。
+                if ($setting.Kind -eq 'ExcludedSubscription') {
+                    $current = Get-ExcludedSubscriptionState -Setting $setting
+                }
+                else {
+                    $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $setting.Kind
+                }
                 $matchesBody = Test-Configuration $current $setting.Body -Exact
                 $matchesBefore = Test-Configuration $current $setting.Before -Exact
                 if ($current -and -not ($matchesBody -or $matchesBefore)) {
@@ -75,11 +89,18 @@ try {
                 # 旧設定はBody、新設定はBeforeに戻す。完了済みの設定のロックは再実行を妨げない。
                 $isOld = $oldIds.ContainsKey($setting.Id)
                 if (($isOld -and -not $matchesBody) -or (-not $isOld -and -not $matchesBefore)) {
-                    $pendingIds.Add($setting.Id)
+                    if ($setting.Kind -eq 'ExcludedSubscription') {
+                        $automationPendingIds.Add($setting.Id)
+                    }
+                    else {
+                        $pendingIds.Add($setting.Id)
+                    }
                 }
             }
             $setting = $null
-            Assert-NoMigrationLock -SubscriptionId $subscriptionId -ResourceIds $pendingIds
+            Assert-NoMigrationLock -LockSubscriptionId $subscriptionId -ResourceIds $pendingIds
+            # 管理用サブスクリプションの変数は書き換えるだけなので、読み取り専用ロックを調べる。
+            Assert-NoMigrationLock -LockSubscriptionId $automationSubscriptionId -ResourceIds $automationPendingIds -Levels @('ReadOnly')
         }
         catch {
             # このSubは変更せず保留し、ほかのSubの事前確認と切り戻しを続ける。
@@ -99,7 +120,7 @@ try {
     foreach ($phase in @('Old', 'New')) {
         $kinds = @('Association', 'Diagnostic')
         if ($phase -eq 'New') {
-            $kinds = @('Dcr', 'Association', 'Diagnostic', 'Exemption')
+            $kinds = @('Dcr', 'Association', 'Diagnostic', 'Exemption', 'ExcludedSubscription')
         }
         foreach ($kind in $kinds) {
             foreach ($record in $records) {
@@ -122,7 +143,12 @@ try {
                         if ($phase -eq 'New') {
                             $expectedBody = $setting.Before
                         }
-                        $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $kind
+                        if ($kind -eq 'ExcludedSubscription') {
+                            $current = Get-ExcludedSubscriptionState -Setting $setting
+                        }
+                        else {
+                            $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $kind
+                        }
                         if (Test-Configuration $current $expectedBody -Exact) {
                             continue
                         }
@@ -130,6 +156,11 @@ try {
                         if ($current -and ($phase -eq 'Old' -or
                             -not (Test-Configuration $current $setting.Body -Exact))) {
                             throw "切り戻し直前に設定が変わっています: $($setting.Id)"
+                        }
+                        # 除外一覧は、作業前に入っていなかったこのSub IDだけを外す。ほかのSub IDと並び順は残す。
+                        if ($kind -eq 'ExcludedSubscription') {
+                            Set-ExcludedSubscriptionState -Setting $setting -Expected $expectedBody
+                            continue
                         }
                         # 診断設定が上限5件に達していたら、ほかの設定を消さずに止める。旧設定を追加できないため。
                         if ($kind -eq 'Diagnostic' -and $expectedBody -and -not $current) {
