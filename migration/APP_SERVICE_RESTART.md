@@ -73,7 +73,7 @@ $id = '/subscriptions/<サブスクリプションID>/resourceGroups/<リソー�
   }
   ```
 
-- Linux：コンテナーを起動した時刻を、新しいものから3件表示します。
+- Linux：コンテナーを起動した時刻を、最新の3件だけ表示します。
 
   ```powershell
   az rest --method post --url "https://management.azure.com$id/containerlogs?api-version=2023-12-01" 2>$null | Select-String 'Starting container' | ForEach-Object Line | Sort-Object | Select-Object -Last 3
