@@ -55,57 +55,42 @@
 
 ## 自環境での確認手順
 
-検証用のWebアプリを作り、診断設定を操作する前後で再起動したかを確かめます。PowerShell 7で`az login`を済ませ、`az account set --subscription <サブスクリプションID>`で検証に使うサブスクリプションを選んでから実行します。
+検証用のWebアプリ（WindowsとLinuxを1つずつ）を作り、診断設定を操作する前後で再起動したかを確かめます。PowerShell 7で`az login`を済ませ、`az account set --subscription <サブスクリプションID>`で検証に使うサブスクリプションを選んでから実行します。
 
-1. 検証用のWebアプリを作ります。`$name`は世界で一意な名前にします。
+1. 検証用のWebアプリを作ります。`$suffix`は、アプリ名が世界で一意になるよう英小文字・数字にします。ランタイムが使えない場合は、`az webapp list-runtimes`で表示される値に置き換えます。
 
    ```powershell
-   $rg = 'rg-restart-check'; $location = 'japaneast'; $name = 'app-restart-check-<任意の英数字>'
+   $rg = 'rg-restart-check'; $location = 'japaneast'; $suffix = '<英小文字・数字>'
+   $win = "app-restart-win-$suffix"; $lnx = "app-restart-lnx-$suffix"
    az group create -n $rg -l $location -o none
+   az appservice plan create -g $rg -n asp-restart-win -l $location --sku B1 --is-linux false -o none
+   az appservice plan create -g $rg -n asp-restart-lnx -l $location --sku B1 --is-linux -o none
+   az webapp create -g $rg -p asp-restart-win -n $win --runtime 'dotnet:10' -o none
+   az webapp create -g $rg -p asp-restart-lnx -n $lnx --runtime 'PYTHON:3.12' -o none
+   # 待っている間にアプリが止まらないよう、常時接続を有効にする
+   foreach ($app in $win, $lnx) { az webapp config set -g $rg -n $app --always-on true -o none }
    ```
 
-   続けて、WindowsかLinuxのどちらか一方だけを実行します。Azure CLIが2.94より古く`--is-linux false`でエラーになる場合は、`false`を含めて外します。ランタイムが使えない場合は、`az webapp list-runtimes`で表示される値に置き換えます。
-
-   Windowsの場合：
+2. 再起動を確かめる`Show-Start`を用意します。Windowsはアプリのプロセス（w3wp）の起動時刻、Linuxはコンテナーの最新の起動時刻を表示します。
 
    ```powershell
-   az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 --is-linux false -o none
-   az webapp create -g $rg -p asp-restart-check -n $name --runtime 'dotnet:10' -o none
-   ```
-
-   Linuxの場合：
-
-   ```powershell
-   az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 --is-linux -o none
-   az webapp create -g $rg -p asp-restart-check -n $name --runtime 'PYTHON:3.12' -o none
-   ```
-
-   最後に、待っている間にアプリが止まらないよう、常時接続を有効にします。
-
-   ```powershell
-   az webapp config set -g $rg -n $name --always-on true -o none
-   ```
-
-2. 再起動を確かめる`Show-Start`を用意します。Windowsではアプリのプロセス（w3wp）の起動時刻を、Linuxではコンテナーの起動時刻（最新3件）を表示します。
-
-   ```powershell
-   $id = az webapp show -g $rg -n $name --query id -o tsv
-   $linux = (az webapp show -g $rg -n $name --query reserved -o tsv) -eq 'true'
+   $sites = "https://management.azure.com$(az group show -n $rg --query id -o tsv)/providers/Microsoft.Web/sites"
    function Show-Start {
-       if ($linux) {
-           az rest --method post --url "https://management.azure.com$id/containerlogs?api-version=2023-12-01" 2>$null |
-               Select-String 'Starting container' | ForEach-Object Line | Sort-Object | Select-Object -Last 3
+       $winStart = $null
+       $list = az rest --method get --url "$sites/$win/processes?api-version=2023-12-01" 2>$null | ConvertFrom-Json
+       foreach ($p in $list.value | Where-Object { $_.properties.name -eq 'w3wp' }) {
+           $d = (az rest --method get --url "$sites/$win/processes/$($p.properties.id)?api-version=2023-12-01" 2>$null | ConvertFrom-Json).properties
+           if ($d -and -not $d.is_scm_site) { $winStart = ([datetime]$d.start_time).ToUniversalTime().ToString('o') }
        }
-       else {
-           foreach ($p in az rest --method get --url "https://management.azure.com$id/processes?api-version=2023-12-01" --query "value[?properties.name=='w3wp'].properties.id" -o tsv) {
-               az rest --method get --url "https://management.azure.com$id/processes/${p}?api-version=2023-12-01" --query "{id:properties.id, start:properties.start_time, scm:properties.is_scm_site}" -o tsv
-           }
-       }
+       $lnxStart = az rest --method post --url "$sites/$lnx/containerlogs?api-version=2023-12-01" 2>$null |
+           Select-String '^(\S+) Starting container' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object | Select-Object -Last 1
+       "Windows: $($winStart ?? 'まだ取得できません')"
+       "Linux:   $($lnxStart ?? 'まだ取得できません')"
    }
    ```
 
-3. 診断設定を操作する前に`Show-Start`を実行し、結果を控えます。作成直後は何も表示されないか、エラーになることがあります。その場合は数分待って再実行します。
-4. 診断設定を操作し、5分待ってから`Show-Start`を実行します。Windowsでは3列目が`True`の行（Kudu用）を除いた起動時刻を、Linuxでは最新の行の時刻を、手順3と比べます。変わっていれば再起動しています。
+3. `Show-Start`を実行し、結果を控えます。アプリを作った直後は「まだ取得できません」と表示されます。両方に時刻が表示されるまで、数分おきに実行します。
+4. 診断設定を操作し、5分待ってから`Show-Start`を実行します。時刻が手順3から変わっていれば、そのアプリは再起動しています。
 5. 確認が終わったら、検証用のリソースを削除します。
 
    ```powershell
