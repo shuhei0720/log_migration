@@ -57,18 +57,32 @@
 
 検証用のWebアプリを作り、診断設定を操作する前後で再起動したかを確かめます。PowerShell 7で`az login`を済ませ、`az account set --subscription <サブスクリプションID>`で検証に使うサブスクリプションを選んでから実行します。
 
-1. 検証用のWebアプリを作ります。`$name`は世界で一意な名前にします。Linuxで試す場合は、`# Windows`の2行の代わりに`# Linux`の2行を実行します。Azure CLIが2.94より古く`--is-linux false`でエラーになる場合は、`false`を含めて外します。ランタイムが使えない場合は、`az webapp list-runtimes`で表示される値に置き換えます。
+1. 検証用のWebアプリを作ります。`$name`は世界で一意な名前にします。
 
    ```powershell
    $rg = 'rg-restart-check'; $location = 'japaneast'; $name = 'app-restart-check-<任意の英数字>'
    az group create -n $rg -l $location -o none
-   # Windows
+   ```
+
+   続けて、WindowsかLinuxのどちらか一方だけを実行します。Azure CLIが2.94より古く`--is-linux false`でエラーになる場合は、`false`を含めて外します。ランタイムが使えない場合は、`az webapp list-runtimes`で表示される値に置き換えます。
+
+   Windowsの場合：
+
+   ```powershell
    az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 --is-linux false -o none
    az webapp create -g $rg -p asp-restart-check -n $name --runtime 'dotnet:10' -o none
-   # Linux
+   ```
+
+   Linuxの場合：
+
+   ```powershell
    az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 --is-linux -o none
    az webapp create -g $rg -p asp-restart-check -n $name --runtime 'PYTHON:3.12' -o none
-   # 待っている間にアプリが止まらないよう、常時接続を有効にする
+   ```
+
+   最後に、待っている間にアプリが止まらないよう、常時接続を有効にします。
+
+   ```powershell
    az webapp config set -g $rg -n $name --always-on true -o none
    ```
 
