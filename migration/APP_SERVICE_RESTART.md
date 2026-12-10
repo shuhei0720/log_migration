@@ -57,18 +57,16 @@
 
 検証用のWebアプリを作り、移行と同じ操作で再起動しないことを確かめます。所要時間は約30分です。PowerShell 7で`az login`を済ませ、`az account set --subscription <サブスクリプションID>`で検証に使うサブスクリプションを選んでから実行します。
 
-1. 検証用のWebアプリと、ログの送信先にするストレージアカウント2つを作ります。`$suffix`は、名前が世界で一意になるよう英小文字・数字8文字以内にします。Linuxで試す場合は、`# Windows`の2行の代わりに`# Linux`の2行を実行します。
+1. 検証用のWebアプリと、ログの送信先2つを作ります。`$name`は世界で一意な名前にします。Linuxで試す場合は、`# Windows`の2行の代わりに`# Linux`の2行を実行します。Azure CLIが2.94より古く`--is-linux false`でエラーになる場合は、`false`を含めて外します。ランタイムが使えない場合は、`az webapp list-runtimes`で表示される値に置き換えます。
 
    ```powershell
-   $rg = 'rg-restart-check'; $location = 'japaneast'; $suffix = '<英小文字・数字8文字以内>'
-   $name = "app-restart-check-$suffix"
+   $rg = 'rg-restart-check'; $location = 'japaneast'; $name = 'app-restart-check-<任意の英数字>'
    az group create -n $rg -l $location -o none
-   foreach ($kind in 'old', 'new') {
-       az storage account create -g $rg -n "stchk$kind$suffix" -l $location --sku Standard_LRS --min-tls-version TLS1_2 --allow-blob-public-access false -o none
-   }
+   az monitor log-analytics workspace create -g $rg -n law-check-old -l $location -o none
+   az monitor log-analytics workspace create -g $rg -n law-check-new -l $location -o none
    # Windows
-   az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 -o none
-   az webapp create -g $rg -p asp-restart-check -n $name --runtime 'dotnet:8' -o none
+   az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 --is-linux false -o none
+   az webapp create -g $rg -p asp-restart-check -n $name --runtime 'dotnet:10' -o none
    # Linux
    az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 --is-linux -o none
    az webapp create -g $rg -p asp-restart-check -n $name --runtime 'PYTHON:3.12' -o none
@@ -76,14 +74,14 @@
    az webapp config set -g $rg -n $name --always-on true -o none
    ```
 
-2. 診断設定を作る`Set-Diag`（設定名と同じ名前のストレージアカウントへ送る）と、再起動を確かめる`Show-Start`を用意します。`Show-Start`は、Windowsではアプリのプロセス（w3wp）の起動時刻を、Linuxではコンテナーの起動時刻（最新3件）を表示します。
+2. 診断設定を作る`Set-Diag`と、再起動を確かめる`Show-Start`を用意します。`Show-Start`は、Windowsではアプリのプロセス（w3wp）の起動時刻を、Linuxではコンテナーの起動時刻（最新3件）を表示します。
 
    ```powershell
    $id = az webapp show -g $rg -n $name --query id -o tsv
    $linux = (az webapp show -g $rg -n $name --query reserved -o tsv) -eq 'true'
-   function Set-Diag($setting) {
-       $storageId = az storage account show -g $rg -n "stchk$setting$suffix" --query id -o tsv
-       @{ properties = @{ storageAccountId = $storageId
+   function Set-Diag($setting, $workspace) {
+       $workspaceId = az monitor log-analytics workspace show -g $rg -n $workspace --query id -o tsv
+       @{ properties = @{ workspaceId = $workspaceId
                logs = @(@{ categoryGroup = 'allLogs'; enabled = $true })
                metrics = @(@{ category = 'AllMetrics'; enabled = $true }) } } |
            ConvertTo-Json -Depth 5 | Set-Content diag.json
@@ -103,12 +101,12 @@
    ```
 
 3. `Show-Start`を実行し、結果を控えます。
-4. `Set-Diag old`で、移行前からある設定（旧設定）を作ります。この操作では再起動します。5分待って`Show-Start`を実行し、結果が変わることを確かめます。
-5. `Set-Diag new`で、同じ内容の設定を別の送信先へ作ります（step1と同じ操作）。5分待って`Show-Start`を実行し、手順4から変わらないことを確かめます。
+4. `Set-Diag old-setting law-check-old`で、移行前からある設定（旧設定）を作ります。この操作では再起動します。5分待って`Show-Start`を実行し、結果が変わることを確かめます。
+5. `Set-Diag new-setting law-check-new`で、同じ内容の設定を別の送信先へ作ります（step1と同じ操作）。5分待って`Show-Start`を実行し、手順4から変わらないことを確かめます。
 6. 次のコマンドで旧設定を削除します（step3と同じ操作）。5分待って`Show-Start`を実行し、変わらないことを確かめます。
 
    ```powershell
-   az rest --method delete --url "https://management.azure.com$id/providers/Microsoft.Insights/diagnosticSettings/old?api-version=2021-05-01-preview"
+   az rest --method delete --url "https://management.azure.com$id/providers/Microsoft.Insights/diagnosticSettings/old-setting?api-version=2021-05-01-preview"
    ```
 
 7. 検証用のリソースを削除します。
