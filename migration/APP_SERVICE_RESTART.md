@@ -10,7 +10,11 @@
 
 ## 公式ドキュメントの記載
 
-Microsoftの[診断ログの有効化](https://learn.microsoft.com/ja-jp/azure/app-service/troubleshoot-diagnostic-logs)に、診断設定を追加するとApp Serviceがアプリにアプリ設定を追加し、それによってアプリが再起動すると書かれています。削除する場合と、2件目を追加する場合については書かれていません。
+Microsoftの[診断ログの有効化](https://learn.microsoft.com/ja-jp/azure/app-service/troubleshoot-diagnostic-logs)の「ログを Azure Monitor に送信する」に、次のように書かれています。
+
+> 診断設定を追加すると、App Service がアプリ設定をアプリに追加し、それによってアプリの再起動がトリガーされます。
+
+削除する場合、2件目を追加する場合、メトリックだけを送る場合については書かれていません。
 
 ## 検証結果
 
