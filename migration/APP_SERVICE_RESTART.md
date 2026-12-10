@@ -71,26 +71,36 @@
    foreach ($app in $win, $lnx) { az webapp config set -g $rg -n $app --always-on true -o none }
    ```
 
-2. 再起動を確かめる`Show-Start`を用意します。Windowsはアプリのプロセス（w3wp）の起動時刻、Linuxはコンテナーの最新の起動時刻を表示します。
+2. 再起動を確かめる`Show-Start`を用意します。両アプリの起動時刻を、日本時間で古い順に表示します。Linuxはコンテナーのログに残っている起動の記録を、Windowsは`Show-Start`で確認した起動時刻を表示します。Windowsの記録は、PowerShellを閉じると消えます。
 
    ```powershell
    $sites = "https://management.azure.com$(az group show -n $rg --query id -o tsv)/providers/Microsoft.Web/sites"
+   $starts = @{ Windows = @(); Linux = @() }
+   function ConvertTo-Jst($time) { ([datetime]$time).ToUniversalTime().AddHours(9).ToString('yyyy/MM/dd HH:mm:ss') }
    function Show-Start {
-       $winStart = $null
+       $before = @{ Windows = $starts.Windows[-1]; Linux = $starts.Linux[-1] }
        $list = az rest --method get --url "$sites/$win/processes?api-version=2023-12-01" 2>$null | ConvertFrom-Json
        foreach ($p in $list.value | Where-Object { $_.properties.name -eq 'w3wp' }) {
            $d = (az rest --method get --url "$sites/$win/processes/$($p.properties.id)?api-version=2023-12-01" 2>$null | ConvertFrom-Json).properties
-           if ($d -and -not $d.is_scm_site) { $winStart = ([datetime]$d.start_time).ToUniversalTime().ToString('o') }
+           if ($d -and -not $d.is_scm_site) { $starts.Windows = @($starts.Windows + (ConvertTo-Jst $d.start_time) | Sort-Object -Unique) }
        }
-       $lnxStart = az rest --method post --url "$sites/$lnx/containerlogs?api-version=2023-12-01" 2>$null |
-           Select-String '^(\S+) Starting container' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object | Select-Object -Last 1
-       "Windows: $($winStart ?? 'まだ取得できません')"
-       "Linux:   $($lnxStart ?? 'まだ取得できません')"
+       $log = @(az rest --method post --url "$sites/$lnx/containerlogs?api-version=2023-12-01" 2>$null |
+           Select-String "^(\S+) Starting container: \S+_$lnx\." | ForEach-Object { ConvertTo-Jst $_.Matches[0].Groups[1].Value })
+       $starts.Linux = @($starts.Linux + $log | Sort-Object -Unique)
+       "確認時刻: $(ConvertTo-Jst (Get-Date))（日本時間）"
+       foreach ($os in 'Windows', 'Linux') {
+           $result = if (-not $starts[$os]) { 'まだ取得できません' }
+                     elseif (-not $before[$os]) { '初回の確認' }
+                     elseif ($starts[$os][-1] -ne $before[$os]) { '前回の確認から再起動あり' }
+                     else { '前回の確認から再起動なし' }
+           "`n${os}: $result"
+           $starts[$os] | ForEach-Object { "  起動 $_" }
+       }
    }
    ```
 
-3. `Show-Start`を実行し、結果を控えます。アプリを作った直後は「まだ取得できません」と表示されます。両方に時刻が表示されるまで、数分おきに実行します。
-4. 診断設定を操作し、5分待ってから`Show-Start`を実行します。時刻が手順3から変わっていれば、そのアプリは再起動しています。
+3. `Show-Start`を実行します。アプリを作った直後は「まだ取得できません」と表示されます。両方に起動時刻が表示されるまで、数分おきに実行します。
+4. 診断設定を操作し、5分待ってから`Show-Start`を実行します。「前回の確認から再起動あり」と表示されたアプリは、再起動しています。
 5. 確認が終わったら、検証用のリソースを削除します。
 
    ```powershell
