@@ -55,15 +55,13 @@
 
 ## 自環境での確認手順
 
-検証用のWebアプリを作り、移行と同じ操作で再起動しないことを確かめます。所要時間は約30分です。PowerShell 7で`az login`を済ませ、`az account set --subscription <サブスクリプションID>`で検証に使うサブスクリプションを選んでから実行します。
+検証用のWebアプリを作り、診断設定を操作する前後で再起動したかを確かめます。PowerShell 7で`az login`を済ませ、`az account set --subscription <サブスクリプションID>`で検証に使うサブスクリプションを選んでから実行します。
 
-1. 検証用のWebアプリと、ログの送信先2つを作ります。`$name`は世界で一意な名前にします。Linuxで試す場合は、`# Windows`の2行の代わりに`# Linux`の2行を実行します。Azure CLIが2.94より古く`--is-linux false`でエラーになる場合は、`false`を含めて外します。ランタイムが使えない場合は、`az webapp list-runtimes`で表示される値に置き換えます。
+1. 検証用のWebアプリを作ります。`$name`は世界で一意な名前にします。Linuxで試す場合は、`# Windows`の2行の代わりに`# Linux`の2行を実行します。Azure CLIが2.94より古く`--is-linux false`でエラーになる場合は、`false`を含めて外します。ランタイムが使えない場合は、`az webapp list-runtimes`で表示される値に置き換えます。
 
    ```powershell
    $rg = 'rg-restart-check'; $location = 'japaneast'; $name = 'app-restart-check-<任意の英数字>'
    az group create -n $rg -l $location -o none
-   az monitor log-analytics workspace create -g $rg -n law-check-old -l $location -o none
-   az monitor log-analytics workspace create -g $rg -n law-check-new -l $location -o none
    # Windows
    az appservice plan create -g $rg -n asp-restart-check -l $location --sku B1 --is-linux false -o none
    az webapp create -g $rg -p asp-restart-check -n $name --runtime 'dotnet:10' -o none
@@ -74,19 +72,11 @@
    az webapp config set -g $rg -n $name --always-on true -o none
    ```
 
-2. 診断設定を作る`Set-Diag`と、再起動を確かめる`Show-Start`を用意します。`Show-Start`は、Windowsではアプリのプロセス（w3wp）の起動時刻を、Linuxではコンテナーの起動時刻（最新3件）を表示します。
+2. 再起動を確かめる`Show-Start`を用意します。Windowsではアプリのプロセス（w3wp）の起動時刻を、Linuxではコンテナーの起動時刻（最新3件）を表示します。
 
    ```powershell
    $id = az webapp show -g $rg -n $name --query id -o tsv
    $linux = (az webapp show -g $rg -n $name --query reserved -o tsv) -eq 'true'
-   function Set-Diag($setting, $workspace) {
-       $workspaceId = az monitor log-analytics workspace show -g $rg -n $workspace --query id -o tsv
-       @{ properties = @{ workspaceId = $workspaceId
-               logs = @(@{ categoryGroup = 'allLogs'; enabled = $true })
-               metrics = @(@{ category = 'AllMetrics'; enabled = $true }) } } |
-           ConvertTo-Json -Depth 5 | Set-Content diag.json
-       az rest --method put --url "https://management.azure.com$id/providers/Microsoft.Insights/diagnosticSettings/${setting}?api-version=2021-05-01-preview" --body '@diag.json' -o none
-   }
    function Show-Start {
        if ($linux) {
            az rest --method post --url "https://management.azure.com$id/containerlogs?api-version=2023-12-01" 2>$null |
@@ -94,25 +84,16 @@
        }
        else {
            foreach ($p in az rest --method get --url "https://management.azure.com$id/processes?api-version=2023-12-01" --query "value[?properties.name=='w3wp'].properties.id" -o tsv) {
-               az rest --method get --url "https://management.azure.com$id/processes/${p}?api-version=2023-12-01" --query "[properties.id, properties.start_time, properties.is_scm_site]" -o tsv
+               az rest --method get --url "https://management.azure.com$id/processes/${p}?api-version=2023-12-01" --query "{id:properties.id, start:properties.start_time, scm:properties.is_scm_site}" -o tsv
            }
        }
    }
    ```
 
-3. `Show-Start`を実行し、結果を控えます。
-4. `Set-Diag old-setting law-check-old`で、移行前からある設定（旧設定）を作ります。この操作では再起動します。5分待って`Show-Start`を実行し、結果が変わることを確かめます。
-5. `Set-Diag new-setting law-check-new`で、同じ内容の設定を別の送信先へ作ります（step1と同じ操作）。5分待って`Show-Start`を実行し、手順4から変わらないことを確かめます。
-6. 次のコマンドで旧設定を削除します（step3と同じ操作）。5分待って`Show-Start`を実行し、変わらないことを確かめます。
-
-   ```powershell
-   az rest --method delete --url "https://management.azure.com$id/providers/Microsoft.Insights/diagnosticSettings/old-setting?api-version=2021-05-01-preview"
-   ```
-
-7. 検証用のリソースを削除します。
+3. 診断設定を操作する前に`Show-Start`を実行し、結果を控えます。作成直後は何も表示されないか、エラーになることがあります。その場合は数分待って再実行します。
+4. 診断設定を操作し、5分待ってから`Show-Start`を実行します。Windowsでは3列目が`True`の行（Kudu用）を除いた起動時刻を、Linuxでは最新の行の時刻を、手順3と比べます。変わっていれば再起動しています。
+5. 確認が終わったら、検証用のリソースを削除します。
 
    ```powershell
    az group delete -n $rg --yes
    ```
-
-結果は、Windowsでは3列目が`true`の行（Kudu用）を除いた起動時刻を、Linuxでは最新の行の時刻を比べます。変わらなければ再起動していません。会社のポリシーで診断設定が自動で付く場合は、すでにログを送る設定があるため、手順4で再起動しないことがあります。手順5・6の確かめ方は同じです。
