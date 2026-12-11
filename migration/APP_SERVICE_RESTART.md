@@ -63,7 +63,9 @@
    $rg = 'rg-restart-check'; $location = 'japaneast'; $suffix = '<英小文字・数字>'
    $win = "app-restart-win-$suffix"; $lnx = "app-restart-lnx-$suffix"
    az group create -n $rg -l $location -o none
-   az appservice plan create -g $rg -n asp-restart-win -l $location --sku B1 --is-linux false -o none
+   # Azure CLI 2.88以降は既定がLinuxのため、Windowsのプランには --is-linux false を付ける（2.87以前は付けない）
+   $windows = if ([version](az version | ConvertFrom-Json).'azure-cli' -ge [version]'2.88') { '--is-linux', 'false' }
+   az appservice plan create -g $rg -n asp-restart-win -l $location --sku B1 @windows -o none
    az appservice plan create -g $rg -n asp-restart-lnx -l $location --sku B1 --is-linux -o none
    az webapp create -g $rg -p asp-restart-win -n $win --runtime 'dotnet:10' -o none
    az webapp create -g $rg -p asp-restart-lnx -n $lnx --runtime 'PYTHON:3.12' -o none
