@@ -73,6 +73,11 @@ foreach ($target in $targets) {
                     throw '旧設定が残っています。'
                 }
             }
+            # 移行元のリソースが削除され、新設定も消えた場合は、確認の対象から外す。
+            elseif (-not $current -and (Test-RemovedResource $resource $record)) {
+                $reason = 'リソースが削除されたため対象外'
+                $expectedText = ''
+            }
             else {
                 $expected = $resource.Body
                 # 新設RGは存在を確認する。再利用RGは、記録した地域も確認する。

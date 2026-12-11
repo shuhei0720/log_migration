@@ -310,6 +310,10 @@ foreach ($target in $targets) {
         if ($record) {
             foreach ($saved in $record.OldSettings) {
                 $current = @($plan.OldSettings | Where-Object Id -eq $saved.Id)
+                # 移行元のリソースごと削除された旧設定は、移行の対象から外す。
+                if (-not $current.Count -and (Test-RemovedResource $saved $record)) {
+                    continue
+                }
                 if ($current.Count -ne 1 -or -not (Test-Configuration $current[0].Body $saved.Body -Exact)) {
                     throw "記録した旧設定がないか、内容が変わっています: $($saved.Id)"
                 }
@@ -455,12 +459,18 @@ foreach ($target in $targets) {
             }
             # DCRがEvent・Syslogの反映前で作成できない場合だけ、10秒待って同じ要求を送る。
             # それ以外のエラーはここで再送せず、このサブスクリプションの残りの処理を止める。
+            $removed = $false
             while ($true) {
                 try {
                     $null = Invoke-ArmRequest -Resource $resource -Method $method -Body $body
                     break
                 }
                 catch {
+                    # 作成に失敗し、移行元のリソースが削除されていた場合は、そのリソースの新しい関連付けを作らない。
+                    if (-not $current -and (Test-RemovedResource $resource $record)) {
+                        $removed = $true
+                        break
+                    }
                     $message = $_.Exception.Message + $_.ErrorDetails.Message
                     # エラー文からテーブル名を取り出し、Event・Syslogだけがまだ使えない状態なのかを調べる。
                     # 別のテーブル名や、名前を特定できないエラーでは、この待機を続けない。
@@ -471,6 +481,9 @@ foreach ($target in $targets) {
                     }
                     Start-Sleep -Seconds 10
                 }
+            }
+            if ($removed) {
+                continue
             }
             # 作成・更新した設定値をAzureから読み直し、作業記録の値と比べる。
             # Event・Syslogは、合計1,095日がテーブルごとに設定されていることも確認する。
@@ -508,7 +521,16 @@ foreach ($target in $targets) {
                 if ($current) {
                     throw '同名の診断設定が記録と異なります。'
                 }
-                $null = Invoke-ArmRequest -Resource $resource -Method Put
+                try {
+                    $null = Invoke-ArmRequest -Resource $resource -Method Put
+                }
+                catch {
+                    # 作成に失敗し、移行元のリソースが削除されていた場合は、そのリソースの新診断設定を作らない。
+                    if (Test-RemovedResource $resource $using:record) {
+                        return $result
+                    }
+                    throw
+                }
                 $current = Invoke-ArmRequest -Resource $resource
                 if (-not (Test-Configuration $current $resource.Body -Kind 'Diagnostic')) {
                     throw '複製後の診断設定が一致しません。'

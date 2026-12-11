@@ -140,21 +140,30 @@ try {
                             -not (Test-Configuration $current $setting.Body -Exact))) {
                             throw "切り戻し直前に設定が変わっています: $($setting.Id)"
                         }
-                        # 診断設定が上限5件に達していたら、ほかの設定を消さずに止める。旧設定を追加できないため。
-                        if ($kind -eq 'Diagnostic' -and $expectedBody -and -not $current) {
-                            $listId = $setting.Id -replace '/diagnosticSettings/[^/]+$', '/diagnosticSettings'
-                            $existing = Invoke-ArmRequest -ResourceId $listId -ApiVersion $apiVersions.Diagnostic
-                            if (@($existing.value).Count -ge 5) {
-                                throw "旧設定を戻す空きがありません: $($setting.Id)"
+                        try {
+                            # 診断設定が上限5件に達していたら、ほかの設定を消さずに止める。旧設定を追加できないため。
+                            if ($kind -eq 'Diagnostic' -and $expectedBody -and -not $current) {
+                                $listId = $setting.Id -replace '/diagnosticSettings/[^/]+$', '/diagnosticSettings'
+                                $existing = Invoke-ArmRequest -ResourceId $listId -ApiVersion $apiVersions.Diagnostic
+                                if (@($existing.value).Count -ge 5) {
+                                    throw "旧設定を戻す空きがありません: $($setting.Id)"
+                                }
+                            }
+                            # 作業開始前に存在しなかった新設定は削除する。もともとあった設定は、記録した値で作成・更新する。
+                            # Azureから読み直して戻すはずの値と比べ、違っていればこのSubの残りの切り戻しを止める。
+                            if ($null -eq $expectedBody) {
+                                $null = Invoke-ArmRequest -Resource $setting -Method Delete
+                            }
+                            else {
+                                $null = Invoke-ArmRequest -Resource $setting -Method Put -Body $expectedBody
                             }
                         }
-                        # 作業開始前に存在しなかった新設定は削除する。もともとあった設定は、記録した値で作成・更新する。
-                        # Azureから読み直して戻すはずの値と比べ、違っていればこのSubの残りの切り戻しを止める。
-                        if ($null -eq $expectedBody) {
-                            $null = Invoke-ArmRequest -Resource $setting -Method Delete
-                        }
-                        else {
-                            $null = Invoke-ArmRequest -Resource $setting -Method Put -Body $expectedBody
+                        catch {
+                            # 戻せず、移行元のリソースが削除されていた場合は、戻す先がないため飛ばす。
+                            if (-not $current -and (Test-RemovedResource $setting $record)) {
+                                continue
+                            }
+                            throw
                         }
                         $current = Invoke-ArmRequest -Resource $setting -Optional -Wait
                         $current = Get-WritableBody $current $kind

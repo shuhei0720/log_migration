@@ -47,6 +47,17 @@ foreach ($target in $targets) {
             try {
                 # 除外一覧は配列を取り出し、記録したSub IDが含まれるかを比べる。
                 $current = if ($resource.Kind -eq 'Variable') { Get-ExcludedIds $resource } else { Invoke-ArmRequest -Resource $resource -Optional }
+                # 移行元のリソースが削除され、新設定も消えた場合は、確認の対象から外す。
+                if (-not $current -and (Test-RemovedResource $resource $record)) {
+                    $results += [pscustomobject]@{
+                        SubscriptionId = $subscriptionId
+                        ResourceId = $resource.Id
+                        Result = 'OK'
+                        Reason = 'リソースが削除されたため対象外'
+                        Expected = ''
+                    }
+                    continue
+                }
                 $expected = $resource.Body
                 # 新設したリソースグループは有無を、再利用するものは記録した地域も確認する。
                 if ($resource.Kind -eq 'Group' -and -not $resource.Reuse) {

@@ -255,6 +255,17 @@ function Invoke-RestMethod {
                 })
                 return [pscustomobject]@{ value = $associations }
             }
+            if ($path -match '^(.+)/providers/Microsoft\.Insights/(diagnosticSettings|dataCollectionRuleAssociations)$' -and $fixture.DeletedResources.Contains($Matches[1])) {
+                throw (New-Object ProceduralReplay.HttpFailure 404, "TEST_PARENT_DELETED: $path")
+            }
+            if ($path -like '*/providers/Microsoft.Insights/dataCollectionRuleAssociations') {
+                $parent = $path.Substring(0, $path.Length - '/providers/Microsoft.Insights/dataCollectionRuleAssociations'.Length)
+                return [pscustomobject]@{ value = @(foreach ($id in $fixture.Resources.Keys) {
+                    if ($id -like "$parent/providers/Microsoft.Insights/dataCollectionRuleAssociations/*") {
+                        Copy-FixtureValue $fixture.Resources[$id]
+                    }
+                }) }
+            }
             if ($path -like '*/diagnosticSettings') {
                 $parent = $path.Substring(0, $path.Length - '/providers/Microsoft.Insights/diagnosticSettings'.Length)
                 $settings = @(foreach ($id in $fixture.Resources.Keys) {
@@ -361,6 +372,10 @@ function Invoke-RestMethod {
                 throw (New-Object ProceduralReplay.HttpFailure 400, 'TEST_DCR_AUDIT_NOT_SUPPORTED')
             }
         }
+        if ($path -match '^(.+)/providers/Microsoft\.Insights/(diagnosticSettings|dataCollectionRuleAssociations)/[^/]+$' -and $fixture.DeletedResources.Contains($Matches[1])) {
+            $fixture.ParentDeletedWrites++
+            throw (New-Object ProceduralReplay.HttpFailure 404, "TEST_PARENT_DELETED: $path")
+        }
         if ($methodName -eq 'DELETE' -and -not $fixture.Resources.ContainsKey($path)) {
             throw (New-Object ProceduralReplay.HttpFailure 404, "TEST_NOT_FOUND: $path")
         }
@@ -449,6 +464,16 @@ function Add-FixtureDiagnostic {
     }
     Add-FixtureResource "$ParentId/providers/Microsoft.Insights/diagnosticSettings/$Name" $body
 }
+function Remove-FixtureSource {
+    # 移行元のリソースを削除する。Azureと同じく、一覧から消し、付いている診断設定・関連付けも消す。
+    param([string]$ParentId)
+    $fixture = $global:ProceduralFixture
+    $fixture.Inventory = @($fixture.Inventory | Where-Object id -ne $ParentId)
+    foreach ($id in @($fixture.Resources.Keys | Where-Object { $_ -like "$ParentId/*" })) {
+        $fixture.Resources.Remove($id)
+    }
+    $null = $fixture.DeletedResources.Add($ParentId)
+}
 function Write-FixtureCsv {
     param([string]$OmitColumn)
     $rows = @($global:ProceduralFixture.Rows)
@@ -507,6 +532,8 @@ function Reset-Fixture {
         RollbackSubscriptions = @()
         WriteBeforeBackup = $false
         UnsafeNewDelete = $false
+        DeletedResources = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        ParentDeletedWrites = 0
         SleepCalls = 0
         SleepSeconds = [Collections.Generic.List[int]]::new()
         ClockOffset = 0
@@ -3001,6 +3028,69 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         Invoke-ReplayStep copy
         Assert-Replay (((Get-FixtureExcludedIds).Ids -join ',') -ceq ((@($changed) + $fixture.Subscriptions[0]) -join ',')) 'ほかの要素の並びを変えずに末尾へ戻す'
         Invoke-ReplayStep verify
+    }
+    Invoke-ReplayCase 'copy後に移行元のリソースが削除されたら、その設定を対象外にして全工程を進める' {
+        $fixture = $global:ProceduralFixture
+        $first, $second = $fixture.Subscriptions
+        Invoke-ReplayStep copy
+        $removedParents = @(
+            "/subscriptions/$first/resourceGroups/rg-source/providers/Microsoft.Test/widgets/source",
+            "/subscriptions/$second/resourceGroups/rg-source/providers/Microsoft.Compute/virtualMachineScaleSets/old-related"
+        )
+        $records = @(Get-FixtureRecords)
+        $onRemoved = { param($Id) @($removedParents | Where-Object { $Id -like "$_/*" }).Count -gt 0 }
+        $removedNew = @($records.NewSettings | Where-Object { & $onRemoved $_.Id })
+        $keptOld = @($records.OldSettings | Where-Object { -not (& $onRemoved $_.Id) })
+        foreach ($parent in $removedParents) {
+            Remove-FixtureSource $parent
+        }
+        Invoke-ReplayStep verify
+        $skipped = @(Import-Csv (Join-Path $fixture.Repository 'verify_results.csv') | Where-Object Reason -eq 'リソースが削除されたため対象外')
+        Assert-Replay ($removedNew.Count -eq 2 -and $skipped.Count -eq 2 -and @($skipped | Where-Object { $_.Result -ne 'OK' -or $_.ResourceId -notin $removedNew.Id }).Count -eq 0) 'step2は削除されたリソースの新設定だけを対象外にする'
+        Invoke-ReplayStep copy
+        Assert-Replay ($fixture.ParentDeletedWrites -eq 2) 'step1の再実行は新診断設定と新関連付けの作成失敗を、リソースの削除として扱う'
+        Assert-Replay (@($fixture.Resources.Keys | Where-Object { & $onRemoved $_ }).Count -eq 0) 'step1の再実行は削除されたリソースに設定を作らない'
+        Invoke-ReplayStep delete
+        Assert-Replay (@($keptOld | Where-Object { $fixture.Resources.ContainsKey($_.Id) }).Count -eq 0) 'step3は残っているリソースの旧設定を削除する'
+        & (Join-Path $fixture.Repository 'step4_final_check.ps1')
+        $final = @(Import-Csv (Join-Path $fixture.Repository 'final_check_results.csv') | Where-Object Reason -eq 'リソースが削除されたため対象外')
+        Assert-Replay ($final.Count -eq 2 -and @($final | Where-Object ResourceId -notin $removedNew.Id).Count -eq 0) 'step4も削除されたリソースの新設定だけを対象外にする'
+        Invoke-ReplayStep rollback
+        Assert-Replay (@($keptOld | Where-Object { -not $fixture.Resources.ContainsKey($_.Id) }).Count -eq 0) '切り戻しは残っているリソースの旧設定を戻す'
+        Assert-Replay (@($fixture.Resources.Keys | Where-Object { & $onRemoved $_ }).Count -eq 0) '削除されたリソースには何も戻さない'
+    }
+    Invoke-ReplayCase 'step3の前に移行元のリソースが削除されても、切り戻しは残りを戻して完了する' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        $parent = "/subscriptions/$($fixture.Subscriptions[0])/resourceGroups/rg-source/providers/Microsoft.Test/widgets/source"
+        $records = @(Get-FixtureRecords)
+        Remove-FixtureSource $parent
+        Invoke-ReplayStep rollback
+        Assert-Replay (@($records.OldSettings | Where-Object { $_.Id -notlike "$parent/*" -and -not $fixture.Resources.ContainsKey($_.Id) }).Count -eq 0) '残っているリソースの旧設定を保つ'
+        Assert-Replay (@($records.NewSettings | Where-Object { $_.Kind -in 'Diagnostic', 'Association' -and $fixture.Resources.ContainsKey($_.Id) }).Count -eq 0) '新設定を取り消す'
+        Assert-Replay (@($fixture.Resources.Keys | Where-Object { $_ -like "$parent/*" }).Count -eq 0) '削除されたリソースには何も戻さない'
+    }
+    Invoke-ReplayCase 'リソースの診断設定一覧を読めれば、リソース一覧になくても新設定の欠落はNGにする' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        $parent = "/subscriptions/$($fixture.Subscriptions[0])/resourceGroups/rg-source/providers/Microsoft.Test/widgets/source"
+        $missing = @(@(Get-FixtureRecords).NewSettings | Where-Object { $_.Id -like "$parent/*" })[0]
+        $null = $fixture.Resources.Remove($missing.Id)
+        $fixture.Inventory = @($fixture.Inventory | Where-Object id -ne $parent)
+        Invoke-ReplayStep verify -ExpectFailure
+        $failed = @(Import-Csv (Join-Path $fixture.Repository 'verify_results.csv') | Where-Object Result -eq 'NG')
+        Assert-Replay ($failed.Count -eq 1 -and $failed[0].ResourceId -eq $missing.Id) '削除を確かめられない欠落は従来どおりNG'
+    }
+    Invoke-ReplayCase 'リソース一覧に残っていれば、関連付け一覧が見つからなくても新設定の欠落はNGにする' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        $parent = "/subscriptions/$($fixture.Subscriptions[0])/resourceGroups/rg-source/providers/Microsoft.Compute/virtualMachines/old-related"
+        $missing = @(@(Get-FixtureRecords).NewSettings | Where-Object { $_.Id -like "$parent/*" })[0]
+        $null = $fixture.Resources.Remove($missing.Id)
+        $fixture.HttpFailures["GET $parent/providers/Microsoft.Insights/dataCollectionRuleAssociations"] = @{ Status = 404; Code = 'TEST_LIST_NOT_FOUND'; Remaining = 10 }
+        Invoke-ReplayStep verify -ExpectFailure
+        $failed = @(Import-Csv (Join-Path $fixture.Repository 'verify_results.csv') | Where-Object Result -eq 'NG')
+        Assert-Replay ($failed.Count -eq 1 -and $failed[0].ResourceId -eq $missing.Id) '削除を確かめられない欠落は従来どおりNG'
     }
     # --------------------------------------------------
     # 全ファイルの構文と、試験の前後でコードが変わっていないことを確かめる。

@@ -479,6 +479,58 @@ function Read-MigrationRecord {
     return $record
 }
 
+function Test-RemovedResource {
+    <#
+    .SYNOPSIS
+    設定を付けた移行元のリソースが、削除されたか調べる。
+    .DESCRIPTION
+    診断設定・DCR関連付けのIDから、設定を付けたリソース（親）のIDを取り出す。
+    親が作業記録の旧設定を持つリソースで、その診断設定またはDCR関連付けの一覧が見つからない応答（HTTP 404）になり、
+    サブスクリプションのリソース一覧にも親（子サービスは上位のリソース）がない場合だけ、削除されたとみなす。
+    保存先やDCRなど、移行で作成したリソースに付けた設定は対象にしない。
+    問い合わせに失敗した場合は削除とみなさず、呼び出し元は従来どおりのエラーやNGにする。
+    .PARAMETER Setting
+    作業記録の旧設定・新設定1件。IdとKindを持つ。
+    .PARAMETER Record
+    対象サブスクリプションの作業記録。OldSettingsから移行元のリソースを求める。
+    .OUTPUTS
+    System.Boolean
+    移行元のリソースが削除されていれば$true。
+    #>
+    param($Setting, $Record)
+    if ($Setting.Kind -notin @('Diagnostic', 'Association')) {
+        return $false
+    }
+    $settingPath = '/providers/Microsoft\.Insights/(diagnosticSettings|dataCollectionRuleAssociations)/[^/]+$'
+    $parentId = $Setting.Id -replace $settingPath, ''
+    if ($parentId -notin @($Record.OldSettings | ForEach-Object { $_.Id -replace $settingPath, '' })) {
+        return $false
+    }
+    if ($parentId -notmatch '^/subscriptions/([^/]+)/resourceGroups/[^/]+/providers/([^/]+/[^/]+)/[^/]+') {
+        return $false
+    }
+    $topId = $Matches[0]
+    $resourcePage = "https://management.azure.com/subscriptions/$($Matches[1])/resources?api-version=2021-04-01&`$filter=" +
+        [uri]::EscapeDataString("resourceType eq '$($Matches[2])'")
+    $listPath = if ($Setting.Kind -eq 'Diagnostic') { $diagnosticPath } else { $associationPath }
+    try {
+        if ($null -ne (Invoke-ArmRequest -ResourceId "$parentId$listPath" -ApiVersion $apiVersions[$Setting.Kind] -Optional)) {
+            return $false
+        }
+        while ($resourcePage) {
+            $page = Invoke-ArmRequest -ResourceId $resourcePage
+            if ($topId -in @($page.value | ForEach-Object id)) {
+                return $false
+            }
+            $resourcePage = $page.nextLink
+        }
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
 function Get-ExcludedIds {
     <#
     .SYNOPSIS
