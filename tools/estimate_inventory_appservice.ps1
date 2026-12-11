@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-# estimate_inventory.ps1と同じ調査を行い、App Serviceのあるサブスクリプションとないサブスクリプションに分けて集計する。
+# estimate_inventory.ps1と同じ調査を行い、App ServiceのWebアプリがあるサブスクリプションとないサブスクリプションに分けて集計する。
 param(
     [Parameter(Mandatory)][ValidateSet('dev', 'stg', 'prod')][string]$Environment,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')
@@ -155,16 +155,17 @@ foreach ($subscription in $subscriptions) {
     # ---
     $locations = @{}
     $resourceCount = 0
-    $appServiceApps = 0
+    $webApps = 0
     $listError = ''
     # 一覧を取得できないSubは調べられなかった件数に1件入れ、次のSubへ進む。
     try {
         foreach ($resource in @(Get-AzureList "$armBase/subscriptions/$subscriptionId/resources?api-version=2021-04-01")) {
             $resourceCount++
             $locations[$resource.id] = $resource.location
-            # App Service上のアプリ（Webアプリ・関数アプリなど）を数え、App Serviceのあるサブスクリプションを分けて集計する。
-            if ($resource.type -eq 'Microsoft.Web/sites') {
-                $appServiceApps++
+            # App ServiceのWebアプリを数え、Webアプリのあるサブスクリプションを分けて集計する。
+            # 関数アプリとLogic Apps（Standard）は、種類（kind）にfunctionappを含むため数えない。
+            if ($resource.type -eq 'Microsoft.Web/sites' -and [string]$resource.kind -notmatch 'functionapp') {
+                $webApps++
             }
             if ($resource.type -eq 'Microsoft.Storage/storageAccounts') {
                 $services = switch ($resource.kind) {
@@ -217,7 +218,7 @@ foreach ($subscription in $subscriptions) {
         SubscriptionId = $subscriptionId
         SubscriptionName = $subscription.properties.displayName
         Resources = $resourceCount
-        AppServiceApps = $appServiceApps
+        WebApps = $webApps
         ScanTargets = $locations.Count
         OldDiagnosticResources = $oldResources.Count
         OldDiagnosticSettings = [int]($scans | Measure-Object Old -Sum).Sum
@@ -230,11 +231,11 @@ foreach ($subscription in $subscriptions) {
     }
     $rows += $row
     $row | Export-Csv $reportPath -Encoding utf8BOM -Append
-    Write-Host "[$Environment $index/$($subscriptions.Count)] $subscriptionId 調べる件数$($row.ScanTargets) 旧診断$($row.OldDiagnosticResources) 旧関連$($row.OldAssociations) App Service$($row.AppServiceApps) 失敗$($row.Errors) ($($row.Seconds)秒)"
+    Write-Host "[$Environment $index/$($subscriptions.Count)] $subscriptionId 調べる件数$($row.ScanTargets) 旧診断$($row.OldDiagnosticResources) 旧関連$($row.OldAssociations) Webアプリ$($row.WebApps) 失敗$($row.Errors) ($($row.Seconds)秒)"
 }
 
 # ---
-# 4. 見積りに使う合計を、全体・App Serviceのないサブスクリプション・App Serviceのあるサブスクリプションに分けて表示する。
+# 4. 見積りに使う合計を、全体・Webアプリのないサブスクリプション・Webアプリのあるサブスクリプションに分けて表示する。
 # サブスクリプションごとの内訳はCSVに残す。
 # ---
 function Get-Summary {
@@ -250,7 +251,7 @@ function Get-Summary {
     param([object[]]$Rows)
     [ordered]@{
         'サブスクリプション数' = $Rows.Count
-        'App Serviceのアプリ数' = ($Rows | Measure-Object AppServiceApps -Sum).Sum
+        'App ServiceのWebアプリ数' = ($Rows | Measure-Object WebApps -Sum).Sum
         'リソース数' = ($Rows | Measure-Object Resources -Sum).Sum
         '診断設定を調べる件数' = ($Rows | Measure-Object ScanTargets -Sum).Sum
         '旧診断設定のあるリソース数' = ($Rows | Measure-Object OldDiagnosticResources -Sum).Sum
@@ -262,7 +263,7 @@ function Get-Summary {
         '調べられなかった件数' = ($Rows | Measure-Object Errors -Sum).Sum
     }
 }
-$summaries = @(foreach ($group in @($rows), @($rows | Where-Object AppServiceApps -eq 0), @($rows | Where-Object AppServiceApps -gt 0)) {
+$summaries = @(foreach ($group in @($rows), @($rows | Where-Object WebApps -eq 0), @($rows | Where-Object WebApps -gt 0)) {
     Get-Summary $group
 })
 Write-Host ''
