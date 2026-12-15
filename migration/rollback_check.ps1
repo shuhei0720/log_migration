@@ -55,7 +55,7 @@ foreach ($file in $recordFiles) {
         $isOld = $oldIds.ContainsKey($setting.Id)
         $expectedBody = if ($isOld) { $setting.Body } else { $setting.Before }
         $result = 'OK'
-        $reason = if ($isOld) { '旧設定を復元済み' } else { '作業前の状態に戻っている' }
+        $reason = '切り戻し済み'
         $expectedText = if ($null -eq $expectedBody) { '存在しない' } else { ConvertTo-Json $expectedBody -Depth 40 -Compress }
         try {
             if ($setting.KeepOnRollback -or ($setting.Kind -eq 'Exemption' -and $setting.Before)) {
@@ -64,32 +64,21 @@ foreach ($file in $recordFiles) {
             }
             # 除外一覧は、作業前になかったこのSub IDが外れ、作業前からあったIDは残っているかを確認する。
             elseif ($setting.Kind -eq 'Variable') {
-                $listed = $setting.Body -in @(Get-ExcludedIds $setting)
-                $expectedText = if ($setting.Before) { "Sub ID $($setting.Body) を含む" } else { "Sub ID $($setting.Body) を含まない" }
-                if ($listed -ne [bool]$setting.Before) {
-                    throw '除外一覧のSub IDが作業前の状態と異なります。'
+                if (($setting.Body -in @(Get-ExcludedIds $setting)) -ne [bool]$setting.Before) {
+                    throw '作業前の状態と異なります。'
                 }
             }
-            elseif ($setting.Kind -in @('Association', 'Diagnostic', 'Dcr', 'Exemption')) {
+            else {
                 # 切り戻しと同じく、書き込める項目だけを取り出して完全一致で比べる。
                 $current = Get-WritableBody (Invoke-ArmRequest -Resource $setting -Optional) $setting.Kind
                 if (-not (Test-Configuration $current $expectedBody -Exact)) {
                     # 戻す先のリソースが削除されていれば、切り戻しと同じく対象から外す。
-                    if (-not $current -and (Test-RemovedResource $setting $record)) {
-                        $reason = 'リソースが削除されたため対象外'
-                        $expectedText = ''
+                    if ($current -or -not (Test-RemovedResource $setting $record)) {
+                        throw '作業前の状態と異なります。'
                     }
-                    elseif ($null -eq $expectedBody) {
-                        throw '今回作成した設定が残っています。'
-                    }
-                    else {
-                        throw '設定がないか、作業前の値と異なります。'
-                    }
+                    $reason = 'リソースが削除されたため対象外'
+                    $expectedText = ''
                 }
-            }
-            else {
-                $reason = '切り戻しで変更しない設定のため対象外'
-                $expectedText = ''
             }
         }
         catch {

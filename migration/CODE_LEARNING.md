@@ -197,6 +197,20 @@ step2が全件OKの場合だけ、作業記録を`$records`へ受け取って削
 
 記録の読込み・現在値の確認・復元で起きた失敗は、Subごとに`$failures`へ集めます。ほかのSubの処理を終えてから`rollback_failures.csv`へ保存し、未完了があることをエラーで通知します。原因を解消し、`-SubscriptionIds`で失敗したSubだけを指定すると、同じ記録から残りを戻せます。すでに戻っている設定は変更せず、すべて成功した場合は前回の失敗CSVを削除します。
 
+## 切り戻し後：rollback_check.ps1で確認する
+
+**[1～44行](rollback_check.ps1#L1)｜`Read-MigrationRecord`、`continue`**
+
+切り戻しと同じく、CSVではなく作業記録のJSONを読みます。`-SubscriptionIds`を付けると、切り戻したSubだけを確認できます。記録を読めないSubはNGを残し、ほかのSubの確認を続けます。
+
+**[46～96行](rollback_check.ps1#L46)｜`$expectedBody`、`Test-Configuration $current $expectedBody -Exact`**
+
+旧設定は`Body`、新設定は`Before`と比べます。比べ方は切り戻しと同じで、`Get-WritableBody`で書き込める項目だけを取り出し、完全一致を確かめます。`Before`が`$null`なら、設定が消えていればOKです。除外一覧は、このSub IDが一覧にあるかどうかが作業前と同じかを確かめます。今回作成したDCR本体と元からある適用除外は、切り戻しでも残すため比べません。戻す先のリソースが削除されていれば対象外にします。[Test-RemovedResourceのDESCRIPTION](common.ps1#L486)
+
+**[98～106行](rollback_check.ps1#L98)｜`Export-Csv`、`$results.Result -contains 'NG'`**
+
+結果を`rollback_check_results.csv`へ出し、NGがあればエラーで終了します。Azureと作業記録は変更しません。
+
 ## 任意：precheck.ps1で事前確認する
 
 **[1～18行](precheck.ps1#L1)｜`Get-MigrationPlan -Target $target`**
