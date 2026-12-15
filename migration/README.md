@@ -15,6 +15,7 @@
 |`step3_delete.ps1`|旧診断設定と旧DCR関連付けを削除する|削除前にもstep2を実行し、すべてOKなら削除を始める|
 |`step4_final_check.ps1`|旧設定の削除と、保存先・新送信設定・適用除外・Automationの除外一覧の状態をまとめて確認する|`final_check_results.csv`のResult列がすべてOK|
 |`rollback.ps1`（必要時）|旧設定を戻してから、今回追加・変更した送信設定を元に戻す|エラーなく終了し、旧設定が記録の値に戻る|
+|`rollback_check.ps1`（切り戻し後）|旧設定・新設定・Automationの除外一覧が作業前の状態に戻ったかを確認する|`rollback_check_results.csv`のResult列がすべてOK|
 
 データ収集ルール（DCR）は、VMから収集するログと送り先を決めます。DCR関連付けは、そのルールをVM・VMSSに結び付けます。**step3は関連付けを削除し、旧DCR本体は残します。**
 
@@ -212,6 +213,7 @@ step3の後に、同じcommon設定・CSV・作業記録で実行します。記
 |`delete_failures.csv`|削除を止めた設定のID・理由・元の値|
 |`final_check_results.csv`|移行後の最終確認。設定IDごとのOK／NG・理由・予定値|
 |`rollback_failures.csv`|切り戻せなかったSub・設定IDまたは記録ファイル・理由|
+|`rollback_check_results.csv`|切り戻し後の確認。設定IDごとのOK／NG・理由・予定値|
 
 入力エラーは結果CSVより先に画面へ出る場合があります。step3冒頭の失敗は`verify_results.csv`を見ます。旧設定の削除がすべて成功すると、前回の`delete_failures.csv`は削除します。削除前の全件確認でNGになった場合は、前回分を残します。
 
@@ -262,6 +264,17 @@ pwsh.exe -NoProfile -File .\migration\rollback.ps1
 |保存先・保存済みログ|残す|
 
 旧診断設定を戻す空き枠がなければ、そのサブスクリプションの残りを止め、ほかの設定は削除しません。復元後もAzureの値を比べます。失敗は全対象の処理後に`rollback_failures.csv`へまとめて通知します。原因を解消し、`-SubscriptionIds`で失敗したサブスクリプションだけを指定して再実行できます。復元済みの設定は変更しません。ポリシー修復タスクは使いません。
+
+### 切り戻し後に確認する
+
+```powershell
+# 全体を確認する。切り戻しと同じく、-SubscriptionIdsで指定Subだけも確認できる。
+pwsh.exe -NoProfile -File .\migration\rollback_check.ps1
+```
+
+作業記録を読み、旧設定が記録した値で存在すること、今回追加した新設定が消え、変更した設定が作業前の値`Before`に戻ったこと、Automationの除外一覧のSub IDが作業前の状態であることを1件ずつ確認します。今回作成したDCR本体・元からある適用除外・保存先は切り戻しでも残すため、比較しません。移行元のリソースが削除されていれば対象外にします。
+
+Azureと作業記録は変更しません。結果は`rollback_check_results.csv`へ出し、NGがあればエラーで終了します。切り戻しを再実行した後に、もう一度確認できます。
 
 `targets.csv`・`records/`・結果CSVはGit管理外です。作業が終わるまで、同じフォルダに保管してください。
 

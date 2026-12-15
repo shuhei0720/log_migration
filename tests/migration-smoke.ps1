@@ -5,7 +5,7 @@ param(
     [switch]$PassThru
 )
 $ErrorActionPreference = 'Stop'
-$sourceFiles = @('common.ps1', 'precheck.ps1', 'step1_copy.ps1', 'step2_verify.ps1', 'step3_delete.ps1', 'step4_final_check.ps1', 'rollback.ps1')
+$sourceFiles = @('common.ps1', 'precheck.ps1', 'step1_copy.ps1', 'step2_verify.ps1', 'step3_delete.ps1', 'step4_final_check.ps1', 'rollback.ps1', 'rollback_check.ps1')
 $sourceHashes = @{}
 foreach ($name in $sourceFiles) {
     $sourceHashes[$name] = (Get-FileHash (Join-Path $Repository $name) -Algorithm SHA256).Hash
@@ -618,6 +618,7 @@ function Invoke-ReplayStep {
         verify = 'step2_verify.ps1'
         delete = 'step3_delete.ps1'
         rollback = 'rollback.ps1'
+        rollbackcheck = 'rollback_check.ps1'
     }[$Step]
     $failed = $false
     $global:ProceduralFixture.RollbackSubscriptions = @()
@@ -716,7 +717,7 @@ function Invoke-WebRequest { Add-Content $NetworkMarker 'Invoke-WebRequest'; thr
 & $ScriptPath
 Write-Output 'TEST_SCRIPT_CONTINUED'
 '@ | Set-Content $startupDriver -Encoding UTF8
-    foreach ($entrypoint in @('precheck.ps1', 'step1_copy.ps1', 'step2_verify.ps1', 'step3_delete.ps1', 'step4_final_check.ps1')) {
+    foreach ($entrypoint in @('precheck.ps1', 'step1_copy.ps1', 'step2_verify.ps1', 'step3_delete.ps1', 'step4_final_check.ps1', 'rollback_check.ps1')) {
         Invoke-ReplayCase "共通ファイル欠落: $entrypoint" {
             $caseRoot = Join-Path $scratch ([guid]::NewGuid().ToString('N'))
             $null = New-Item $caseRoot -ItemType Directory
@@ -907,6 +908,8 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
             Reset-Observation
             Invoke-ReplayStep rollback
             Assert-Replay ($global:ProceduralFixture.Writes.Count -eq 0) '切戻し再実行は変更0'
+            Invoke-ReplayStep rollbackcheck
+            Assert-Replay ($global:ProceduralFixture.Writes.Count -eq 0) '切り戻し後の確認は全件OKで変更0'
         }
     }
     Invoke-ReplayCase 'Storage宛GETのLAW既定方式付加を許容して再実行・削除・復元できる' {
@@ -3091,6 +3094,78 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         Invoke-ReplayStep verify -ExpectFailure
         $failed = @(Import-Csv (Join-Path $fixture.Repository 'verify_results.csv') | Where-Object Result -eq 'NG')
         Assert-Replay ($failed.Count -eq 1 -and $failed[0].ResourceId -eq $missing.Id) '削除を確かめられない欠落は従来どおりNG'
+    }
+    Invoke-ReplayCase '切り戻し後の確認: 全工程と切り戻しの後は全件OKで、Azureを変更しない' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep delete
+        Invoke-ReplayStep rollback
+        $records = @(Get-FixtureRecords)
+        Reset-Observation
+        Invoke-ReplayStep rollbackcheck
+        Assert-Replay ($fixture.Writes.Count -eq 0) '確認だけでAzureを変更しない'
+        $rows = @(Import-Csv (Join-Path $fixture.Repository 'rollback_check_results.csv'))
+        Assert-Replay ($rows.Count -eq (@($records.OldSettings).Count + @($records.NewSettings).Count)) '旧設定と新設定を1件ずつ確認する'
+        Assert-Replay (@($rows | Where-Object Result -ne 'OK').Count -eq 0) '切り戻し後は全件OK'
+        Assert-Replay (@($rows | Where-Object Reason -eq '切り戻しでも残す設定のため対象外').Count -eq @($records.NewSettings | Where-Object KeepOnRollback).Count) '今回作成したDCR本体は比較しない'
+    }
+    Invoke-ReplayCase '切り戻し後の確認: 切り戻し前は新設定と除外一覧のSub IDをNGにする' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        $records = @(Get-FixtureRecords)
+        Invoke-ReplayStep rollbackcheck -ExpectFailure
+        $rows = @(Import-Csv (Join-Path $fixture.Repository 'rollback_check_results.csv'))
+        $expectedNg = @($records.NewSettings | Where-Object { -not $_.KeepOnRollback -and $_.Kind -in 'Association', 'Diagnostic', 'Exemption', 'Variable' }).Id
+        $ng = @($rows | Where-Object Result -eq 'NG')
+        Assert-Replay ($ng.Count -eq $expectedNg.Count -and @($ng | Where-Object ResourceId -notin $expectedNg).Count -eq 0) '残っている新設定と除外一覧をNGにする'
+        Assert-Replay (@($rows | Where-Object { $_.ResourceId -in $records.OldSettings.Id -and $_.Result -ne 'OK' }).Count -eq 0) '削除前の旧設定はOK'
+    }
+    Invoke-ReplayCase '切り戻し後の確認: 旧設定の欠落をNGにする' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep delete
+        Invoke-ReplayStep rollback
+        $missing = @(@(Get-FixtureRecords).OldSettings | Where-Object Kind -eq 'Diagnostic')[0]
+        $null = $fixture.Resources.Remove($missing.Id)
+        Invoke-ReplayStep rollbackcheck -ExpectFailure
+        $ng = @(Import-Csv (Join-Path $fixture.Repository 'rollback_check_results.csv') | Where-Object Result -eq 'NG')
+        Assert-Replay ($ng.Count -eq 1 -and $ng[0].ResourceId -eq $missing.Id) '欠落した旧設定だけをNGにする'
+    }
+    Invoke-ReplayCase '切り戻し後の確認: 指定Subだけを確認し、記録にないSubは拒否する' {
+        $fixture = $global:ProceduralFixture
+        $first, $second = $fixture.Subscriptions
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep rollback -SubscriptionIds $first
+        Invoke-ReplayStep rollbackcheck -SubscriptionIds $first
+        $rows = @(Import-Csv (Join-Path $fixture.Repository 'rollback_check_results.csv'))
+        Assert-Replay ($rows.Count -gt 0 -and @($rows | Where-Object SubscriptionId -ne $first).Count -eq 0) '指定したSubだけを確認する'
+        Invoke-ReplayStep rollbackcheck -ExpectFailure
+        $ng = @(Import-Csv (Join-Path $fixture.Repository 'rollback_check_results.csv') | Where-Object Result -eq 'NG')
+        Assert-Replay ($ng.Count -gt 0 -and @($ng | Where-Object SubscriptionId -ne $second).Count -eq 0) '戻していないSubだけをNGにする'
+        Invoke-ReplayStep rollbackcheck -SubscriptionIds @('33333333-3333-3333-3333-333333333333') -ExpectFailure
+    }
+    Invoke-ReplayCase '切り戻し後の確認: 作業前から除外一覧にあるSub IDは残っていればOK' {
+        $fixture = $global:ProceduralFixture
+        $first = $fixture.Subscriptions[0]
+        Set-FixtureExcludedValue (ConvertTo-Json -InputObject (ConvertTo-Json -InputObject @($first, $fixture.PreexcludedId) -Compress) -Compress)
+        Invoke-ReplayStep copy
+        Invoke-ReplayStep rollback
+        Invoke-ReplayStep rollbackcheck
+        Set-FixtureExcludedValue (ConvertTo-Json -InputObject (ConvertTo-Json -InputObject @($fixture.PreexcludedId) -Compress) -Compress)
+        Invoke-ReplayStep rollbackcheck -ExpectFailure
+        $ng = @(Import-Csv (Join-Path $fixture.Repository 'rollback_check_results.csv') | Where-Object Result -eq 'NG')
+        Assert-Replay ($ng.Count -eq 1 -and $ng[0].SubscriptionId -eq $first -and $ng[0].ResourceId -eq $fixture.ExcludedVariableId) '作業前からあったIDが消えていればNG'
+    }
+    Invoke-ReplayCase '切り戻し後の確認: 移行元のリソースが削除されていれば対象外にする' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        $parent = "/subscriptions/$($fixture.Subscriptions[0])/resourceGroups/rg-source/providers/Microsoft.Test/widgets/source"
+        $removedOld = @(@(Get-FixtureRecords).OldSettings | Where-Object { $_.Id -like "$parent/*" })
+        Remove-FixtureSource $parent
+        Invoke-ReplayStep rollback
+        Invoke-ReplayStep rollbackcheck
+        $skipped = @(Import-Csv (Join-Path $fixture.Repository 'rollback_check_results.csv') | Where-Object Reason -eq 'リソースが削除されたため対象外')
+        Assert-Replay ($removedOld.Count -eq 1 -and $skipped.Count -eq 1 -and $skipped[0].ResourceId -eq $removedOld[0].Id) '戻す先のない旧設定だけを対象外にする'
     }
     # --------------------------------------------------
     # 全ファイルの構文と、試験の前後でコードが変わっていないことを確かめる。
