@@ -641,7 +641,7 @@ function Get-MigrationPlan {
     既存の保存先は指定地域と一致するか確認し、新規ストレージはZRSを優先し、非対応の地域ではLRSを選ぶ。
     対象に直接付いたロックと親から継承したロックを確認してから、必要ならMicrosoft.Storageを登録してストレージ名の空きを調べる。
     新診断設定は、作業記録にない同名設定がある場合や、追加後に1リソース当たり5件を超える場合は作成できない。
-    指定ポリシーが適用されていない場合も、エラーで止める。
+    指定ポリシーが適用されていない場合や、サブスクリプションが有効（Enabled）でない場合も、エラーで止める。
     作成先のID・名前・地域は、一時的な項目（Discovery）にまとめて返す。
     step1_copyはDiscoveryからAzureへ送る設定値を作り、JSONへ保存する前にDiscoveryを除く。
     OnlyOldSettingsを付けた場合は旧設定だけを集め、名前やポリシーなど作成前の確認は省く。Azureの設定は変えない。
@@ -675,6 +675,11 @@ function Get-MigrationPlan {
 
     # リソースグループは既存でも利用する。地域が違う場合は、設定を変更する前に止める。
     if (-not $OnlyOldSettings) {
+        # キャンセル済みなど、有効でないサブスクリプションには設定を作れないため、変更前に止める。
+        $subscriptionState = (Invoke-ArmRequest "/subscriptions/$subscriptionId" -ApiVersion '2022-12-01').state
+        if ($subscriptionState -ne 'Enabled') {
+            throw "サブスクリプションが有効ではありません（キャンセル済みなど）: $subscriptionState"
+        }
         # Log宛てでもストレージを用意する。旧版で開始した作業は記録済みの保存先で再開する。
         if (-not $Record -and $Target.LogDestination -eq 'Log' -and -not $Target.StorageAccount) {
             throw 'Log宛てでも保存用ストレージを作成します。CSVのStorageAccountに東日本用の名前（jpeを含む）を指定してください。'

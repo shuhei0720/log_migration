@@ -230,6 +230,10 @@ function Invoke-RestMethod {
             if ($fixture.Pages.ContainsKey([string]$Uri)) {
                 return Copy-FixtureValue $fixture.Pages[[string]$Uri]
             }
+            if ($path -match '^/subscriptions/([^/]+)$') {
+                # サブスクリプションの状態。既定はEnabledで、SubscriptionStatesでキャンセル済みなどにできる。
+                return [pscustomobject]@{ id = $path; subscriptionId = $Matches[1]; state = $fixture.SubscriptionStates[$Matches[1]] ?? 'Enabled' }
+            }
             if ($path -match '^(/subscriptions/[^/]+)/providers/Microsoft\.Authorization/locks$') {
                 $scope = $Matches[1]
                 return [pscustomobject]@{ value = @($fixture.Locks | Where-Object { $_.id -like "$scope/*" }) }
@@ -533,6 +537,7 @@ function Reset-Fixture {
         WriteBeforeBackup = $false
         UnsafeNewDelete = $false
         DeletedResources = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        SubscriptionStates = @{}
         ParentDeletedWrites = 0
         SleepCalls = 0
         SleepSeconds = [Collections.Generic.List[int]]::new()
@@ -1484,6 +1489,49 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         $report = @(Import-Csv (Join-Path $fixture.Repository 'copy_failures.csv'))
         Assert-Replay ($report.Count -eq 1 -and $report[0].Reason -like '*TEST_LOCK_LIST_DENIED*') '取得失敗をロックなしと区別する'
         Assert-Replay (@(Get-FixtureSubscriptionWrites $sub).Count -eq 0) 'ロックを確認できないSubには書き込まない'
+    }
+    Invoke-ReplayCase 'キャンセル済みなど有効でないSubは、事前確認でそのSubだけNGにする' {
+        $fixture = $global:ProceduralFixture
+        $first, $second = $fixture.Subscriptions
+        foreach ($state in @('Disabled', 'Warned', 'PastDue', 'Deleted')) {
+            $fixture.SubscriptionStates[$second] = $state
+            Invoke-ReplayStep precheck -ExpectFailure
+            $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
+            Assert-Replay (@($rows | Where-Object { $_.SubscriptionId -eq $first -and $_.Result -eq 'OK' }).Count -eq 1) "$state / 有効なSubはOKのまま"
+            Assert-Replay (@($rows | Where-Object { $_.SubscriptionId -eq $second -and $_.Result -eq 'NG' -and $_.Reason -like "*有効ではありません*: $state" }).Count -eq 1) "$state / 状態を理由にNG"
+        }
+        $fixture.SubscriptionStates.Clear()
+        $fixture.HttpFailures["GET /subscriptions/$second"] = @{ Status = 404; Code = 'SubscriptionNotFound'; Remaining = 1 }
+        Invoke-ReplayStep precheck -ExpectFailure
+        $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
+        Assert-Replay (@($rows | Where-Object { $_.SubscriptionId -eq $second -and $_.Result -eq 'NG' -and $_.Reason -like '*SubscriptionNotFound*' }).Count -eq 1) '状態を取得できない削除済みSubもNG'
+        Assert-Replay ($fixture.Writes.Count -eq 0) '事前確認では変更0'
+    }
+    Invoke-ReplayCase 'キャンセル済みSubはstep1でも書き込む前に止め、ほかのSubは移行を続ける' {
+        $fixture = $global:ProceduralFixture
+        $first, $second = $fixture.Subscriptions
+        Invoke-ReplayStep precheck
+        $fixture.SubscriptionStates[$first] = 'Disabled'
+        Reset-Observation
+        Invoke-ReplayStep copy -ExpectFailure
+        Assert-Replay (@(Get-FixtureSubscriptionWrites $first).Count -eq 0) 'キャンセル済みSubへの書込みと除外一覧への追加0'
+        Assert-Replay (-not (Test-Path (Join-Path $fixture.Repository "records/dev/$first.json"))) 'キャンセル済みSubの作業記録を作らない'
+        $reports = @(Import-Csv (Join-Path $fixture.Repository 'copy_failures.csv'))
+        Assert-Replay ($reports.Count -eq 1 -and $reports[0].SubscriptionId -eq $first -and $reports[0].Reason -like '*: Disabled') '複製失敗に状態を残す'
+        Assert-Replay ($fixture.Resources.ContainsKey((Get-FixtureIds $second).Workspace) -and $second -in (Get-FixtureExcludedIds).Ids) 'ほかのSubは複製を続ける'
+    }
+    Invoke-ReplayCase 'step2以降と切り戻しはSubの状態を読まず、従来どおり動く' {
+        $fixture = $global:ProceduralFixture
+        Invoke-ReplayStep copy
+        foreach ($subscription in $fixture.Subscriptions) {
+            $fixture.SubscriptionStates[$subscription] = 'Disabled'
+        }
+        Reset-Observation
+        Invoke-ReplayStep verify
+        Invoke-ReplayStep delete
+        Invoke-ReplayStep rollback
+        Invoke-ReplayStep rollbackcheck
+        Assert-Replay (@($fixture.Requests | Where-Object { $_.Id -match '^/subscriptions/[^/]+$' }).Count -eq 0) 'step2・step3・切り戻し・切り戻し後の確認で状態を読まない'
     }
     Invoke-ReplayCase 'step2の確認後に追加した削除ロックをstep3の削除前に検出する' {
         $fixture = $global:ProceduralFixture
