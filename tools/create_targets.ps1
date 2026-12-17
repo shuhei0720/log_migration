@@ -71,13 +71,14 @@ if ($subscriptions.Count) {
 }
 # ---
 # 2. 各サブスクリプションのalert用グループから略称を取り出し、CSVの保存先名を作る。
+# Webアプリがあるサブスクリプションは、別のCSVへ分ける。
 # ---
 $alertEnvironmentPattern = [regex]::Escape($environmentName)
 if ($Environment -eq 'dev') {
     $alertEnvironmentPattern = '(?:dev|sand)'
 }
 $pattern = '^rg-(?<Service>.+)-' + $alertEnvironmentPattern + '-alert-01$'
-$csvRows = @()
+$csvRows = [ordered]@{ "targets-$Environment.csv" = @(); "targets-$Environment-appservice.csv" = @() }
 foreach ($subscription in $subscriptions) {
     $subscriptionId = ($subscription.id -split '/')[-1]
     $resourceGroups = @(Get-AzureList "$armBase/subscriptions/$subscriptionId/resourcegroups?api-version=2022-09-01")
@@ -102,7 +103,14 @@ foreach ($subscription in $subscriptions) {
         [regex]::Matches($storageAccountName, 'jpe').Count -ne 1)) {
         Write-Warning "$Environment / $subscriptionId : 生成したストレージ名は小文字英数字3～24文字・jpeが1か所という条件を満たしません: $storageAccountName"
     }
-    $csvRows += [pscustomobject][ordered]@{
+    # 関数アプリとロジックアプリ（Standard）はkindにfunctionappを含むため、Webアプリとして数えない。
+    $webApps = @(Get-AzureList ("$armBase/subscriptions/$subscriptionId/resources?api-version=2021-04-01&`$filter=" +
+        [uri]::EscapeDataString("resourceType eq 'Microsoft.Web/sites'")) | Where-Object { [string]$_.kind -notmatch 'functionapp' })
+    $fileName = "targets-$Environment.csv"
+    if ($webApps.Count) {
+        $fileName = "targets-$Environment-appservice.csv"
+    }
+    $csvRows[$fileName] += [pscustomobject][ordered]@{
         SubscriptionName = $subscriptionId
         ResourceGroup = "rg-$serviceAbbreviation-$environmentName-monitor-01"
         StorageAccount = $storageAccountName
@@ -113,17 +121,21 @@ foreach ($subscription in $subscriptions) {
 }
 
 # ---
-# 3. すべて取得できたら、指定した環境のCSVだけを出力する。
+# 3. すべて取得できたら、指定した環境のCSV（Webアプリなし・あり）だけを出力する。
 # 取得に失敗した場合はここへ進まないため、前回のCSVを残せる。
 # ---
 $null = New-Item $OutputDirectory -ItemType Directory -Force
-$path = Join-Path $OutputDirectory "targets-$Environment.csv"
-if ($csvRows.Count) {
-    $csvRows | Select-Object $columns | Export-Csv $path -NoTypeInformation -Encoding utf8BOM
-}
-else {
-    # サブスクリプションが0件でも、6列の見出しを残す。
-    $columns -join ',' | Set-Content $path -Encoding utf8BOM
+if (-not $subscriptions.Count) {
     Write-Warning "$Environment : 管理グループ配下に有効なサブスクリプションがありません。"
 }
-Write-Host "$Environment : $($csvRows.Count)件 -> $path"
+foreach ($fileName in $csvRows.Keys) {
+    $path = Join-Path $OutputDirectory $fileName
+    if ($csvRows[$fileName].Count) {
+        $csvRows[$fileName] | Select-Object $columns | Export-Csv $path -NoTypeInformation -Encoding utf8BOM
+    }
+    else {
+        # 0件でも、6列の見出しを残す。
+        $columns -join ',' | Set-Content $path -Encoding utf8BOM
+    }
+    Write-Host "$Environment : $($csvRows[$fileName].Count)件 -> $path"
+}

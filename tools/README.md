@@ -11,13 +11,13 @@ az login
 pwsh.exe -NoProfile -File .\tools\create_targets.ps1 -Environment dev
 ```
 
-`migration/generated/`に、指定した環境のファイルだけを作ります。ほかの環境のリソースグループは調べず、そのCSVも変更しません。このフォルダはGitへ登録しません。
+`migration/generated/`に、指定した環境のファイルだけを作ります。App ServiceのWebアプリがあるサブスクリプションは`targets-<環境>-appservice.csv`、ないものは`targets-<環境>.csv`へ分けます。関数アプリとロジックアプリ（kindに`functionapp`を含む）はWebアプリとして数えません。ほかの環境のリソースグループは調べず、そのCSVも変更しません。このフォルダはGitへ登録しません。
 
-|`-Environment`|出力ファイル|管理グループIDの末尾|名前に使う環境名|
+|`-Environment`|出力ファイル（Webアプリなし／あり）|管理グループIDの末尾|名前に使う環境名|
 |---|---|---|---|
-|`dev`|`targets-dev.csv`|`sandbox`|`dev`|
-|`stg`|`targets-stg.csv`|`staging`|`stg`|
-|`prod`|`targets-prod.csv`|`producrion`|`prod`|
+|`dev`|`targets-dev.csv`／`targets-dev-appservice.csv`|`sandbox`|`dev`|
+|`stg`|`targets-stg.csv`／`targets-stg-appservice.csv`|`staging`|`stg`|
+|`prod`|`targets-prod.csv`／`targets-prod-appservice.csv`|`producrion`|`prod`|
 
 管理グループのIDは、ご提示の値を設定しています。`producrion`の綴りも変更していません。開発の名前には`dev`を使い、管理グループIDの`sandbox`とは区別します。
 
@@ -40,11 +40,11 @@ pwsh.exe -NoProfile -File .\tools\create_targets.ps1 -Environment dev
 
 - 略称が見つからない、または異なる略称が複数ある：略称を`<サービス略称>`にします。開発で同じ略称のdev・sand両方のグループがある場合は、1候補として扱います。
 - 生成したストレージ名が24文字を超える、記号が入る、`jpe`が2か所以上ある：略称を省略せず、その名前をCSVへ出して警告します。移行前に修正が必要です。
-- 配下に有効なサブスクリプションがない：見出しだけのCSVを作ります。
+- 配下に有効なサブスクリプションがない：見出しだけのCSVを2つ作ります。Webアプリあり・なしの一方が0件の場合も、そのCSVは見出しだけです。
 
 一覧の取得に失敗した場合は、CSVを出力せずに停止します。選択した環境の有効なサブスクリプションを調べ終わってから書き出すため、取得失敗で前回のCSVを上書きしません。正常に取得できた場合は、その環境のファイルだけを作成・上書きします。
 
-内容を確認し、作業する環境のCSVだけを`targets.csv`へコピーします。本番の例です。
+内容を確認し、作業する環境・群のCSVだけを`targets.csv`へコピーします。2つのCSVは同じ6列のため、どちらも移行スクリプトへそのまま渡せます。本番のWebアプリなしの例です。
 
 ```powershell
 Copy-Item .\migration\generated\targets-prod.csv .\migration\targets.csv

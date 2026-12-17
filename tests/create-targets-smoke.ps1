@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 param([string]$Generator = (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/create_targets.ps1'))
 $ErrorActionPreference = 'Stop'
 $checks = 0
@@ -17,6 +17,7 @@ $global:CsvGeneratorFixture = @{
     CmdSafeRequests = 0
     NameOverrides = @{}
     StateOverrides = @{}
+    WebAppKinds = @{}
     Cp932 = [Text.Encoding]::GetEncoding(932)
     TagValue = '表ソ費用\共有"引用符" 😀' + "`n2行目"
 }
@@ -27,6 +28,12 @@ function Assert-CsvTest {
     if (-not $Condition) {
         throw "$script:scenario / $Message"
     }
+}
+
+# 環境のCSV2ファイル（Webアプリなし・あり）のハッシュをまとめて返す。ファイルがなければエラーにする。
+function Get-OutputHash {
+    param([string]$Directory, [string]$Environment)
+    (@("targets-$Environment.csv", "targets-$Environment-appservice.csv") | ForEach-Object { (Get-FileHash (Join-Path $Directory $_)).Hash }) -join ','
 }
 
 # Azure CLIを試験用の応答に置き換える。GET以外や想定外のURLは受け付けない。
@@ -55,6 +62,11 @@ function az {
         $path -eq "/subscriptions/$($global:CsvGeneratorFixture.Ids[0])/resourcegroups" -and $uri.Query -match 'page=2') {
         $global:LASTEXITCODE = 1
         return '{"error":{"message":"テスト用の取得失敗"}}'
+    }
+    if ($global:CsvGeneratorFixture.Scenario -eq 'Webアプリ取得失敗' -and
+        $path -eq "/subscriptions/$($global:CsvGeneratorFixture.Ids[4])/resources") {
+        $global:LASTEXITCODE = 1
+        return '{"error":{"message":"テスト用のWebアプリ取得失敗"}}'
     }
     if ($global:CsvGeneratorFixture.Scenario -eq '状態取得失敗' -and $path -eq '/subscriptions' -and $uri.Query -match 'page=2') {
         $global:LASTEXITCODE = 1
@@ -132,6 +144,31 @@ function az {
         }
         $page.value = @($names | ForEach-Object { @{ name = $_; tags = @{ cost_center = $global:CsvGeneratorFixture.TagValue } } })
     }
+    elseif ($path -match '^/subscriptions/([^/]+)/resources$') {
+        # Microsoft.Web/sitesに絞る指定がなければ受け付けない。1ページ目は関数アプリとロジックアプリだけを返す。
+        $subscriptionId = $Matches[1]
+        if ($uri.Query -notmatch "&\`$filter=resourceType%20eq%20%27Microsoft.Web%2Fsites%27") {
+            throw "Webアプリの絞り込みがありません: $url"
+        }
+        if ($uri.Query -match 'page=2') {
+            $page.value = @($global:CsvGeneratorFixture.WebAppKinds[$subscriptionId] | ForEach-Object {
+                $item = @{ id = "/subscriptions/$subscriptionId/resourceGroups/rg/providers/Microsoft.Web/sites/site"; type = 'Microsoft.Web/sites' }
+                if ($null -ne $_) {
+                    $item.kind = $_
+                }
+                $item
+            })
+        }
+        else {
+            $page.value = @(
+                @{ type = 'Microsoft.Web/sites'; kind = 'functionapp,linux' }
+                @{ type = 'Microsoft.Web/sites'; kind = 'functionapp,workflowapp' }
+            )
+            if ($global:CsvGeneratorFixture.WebAppKinds.ContainsKey($subscriptionId)) {
+                $page.nextLink = $url + '&page=2'
+            }
+        }
+    }
     else {
         throw "想定外のURL: $url"
     }
@@ -149,13 +186,14 @@ try {
     # 環境を一つずつ大文字で指定する。ほかの管理グループを読まず、ほかの環境のCSVを変更しないことも確認する。
     foreach ($environment in @('prod', 'stg', 'dev')) {
         "previous-$environment" | Set-Content (Join-Path $scratch "targets-$environment.csv")
+        "previous-$environment" | Set-Content (Join-Path $scratch "targets-$environment-appservice.csv")
     }
     $managementGroups = @{ prod = 'producrion'; stg = 'staging'; dev = 'sandbox' }
     $membersByEnvironment = @{ prod = @($ids[0], $ids[1]) + @($ids[5..8]); stg = @($ids[2]); dev = @($ids[3], $ids[4]) }
     foreach ($environment in @('prod', 'stg', 'dev')) {
         $otherHashes = @{}
         foreach ($other in @('prod', 'stg', 'dev') | Where-Object { $_ -ne $environment }) {
-            $otherHashes[$other] = (Get-FileHash (Join-Path $scratch "targets-$other.csv")).Hash
+            $otherHashes[$other] = (Get-OutputHash $scratch $other)
         }
         $requestStart = $global:CsvGeneratorFixture.Requests.Count
         & $Generator -Environment ($environment.ToUpperInvariant()) -OutputDirectory $scratch *> (Join-Path $scratch "normal-$environment.log")
@@ -167,14 +205,14 @@ try {
             elseif ($requestPath -match '/managementGroups/([^/]+)/descendants$') {
                 $Matches[1] -ne $managementGroups[$environment]
             }
-            elseif ($requestPath -match '^/subscriptions/([^/]+)/resourcegroups$') {
+            elseif ($requestPath -match '^/subscriptions/([^/]+)/(resourcegroups|resources)$') {
                 $Matches[1] -notin $membersByEnvironment[$environment]
             }
             else { $true }
         })
         Assert-CsvTest ($foreignRequests.Count -eq 0) "$environment / ほかの環境の管理グループかリソースグループを読んでいます。"
         foreach ($other in $otherHashes.Keys) {
-            Assert-CsvTest ((Get-FileHash (Join-Path $scratch "targets-$other.csv")).Hash -ceq $otherHashes[$other]) "$environment / $other のCSVを書き換えています。"
+            Assert-CsvTest ((Get-OutputHash $scratch $other) -ceq $otherHashes[$other]) "$environment / $other のCSVを書き換えています。"
         }
     }
     $prod = @(Import-Csv (Join-Path $scratch 'targets-prod.csv'))
@@ -225,6 +263,7 @@ try {
     $null = New-Item $namingDirectory -ItemType Directory
     foreach ($environment in @('prod', 'stg', 'dev')) {
         "previous-$environment" | Set-Content (Join-Path $namingDirectory "targets-$environment.csv")
+        "previous-$environment" | Set-Content (Join-Path $namingDirectory "targets-$environment-appservice.csv")
     }
     foreach ($case in $namingCases) {
         $scenario = $case.Name
@@ -232,7 +271,7 @@ try {
         $global:CsvGeneratorFixture.NameOverrides[$case.Subscription] = $case.Groups
         $otherHashes = @{}
         foreach ($other in @('prod', 'stg', 'dev') | Where-Object { $_ -ne $case.Environment }) {
-            $otherHashes[$other] = (Get-FileHash (Join-Path $namingDirectory "targets-$other.csv")).Hash
+            $otherHashes[$other] = (Get-OutputHash $namingDirectory $other)
         }
         $requestStart = $global:CsvGeneratorFixture.Requests.Count
         & $Generator -Environment $case.Environment -OutputDirectory $namingDirectory *> (Join-Path $scratch 'naming.log')
@@ -243,7 +282,7 @@ try {
         $groupRequests = @($global:CsvGeneratorFixture.Requests | Select-Object -Skip $requestStart | Where-Object { $_ -match '/managementGroups/' })
         Assert-CsvTest ($groupRequests.Count -gt 0 -and @($groupRequests | Where-Object { $_ -notmatch "/managementGroups/$($managementGroups[$case.Environment])/descendants" }).Count -eq 0) '検索する管理グループが違います。'
         foreach ($other in $otherHashes.Keys) {
-            Assert-CsvTest ((Get-FileHash (Join-Path $namingDirectory "targets-$other.csv")).Hash -ceq $otherHashes[$other]) "$other のCSVを書き換えています。"
+            Assert-CsvTest ((Get-OutputHash $namingDirectory $other) -ceq $otherHashes[$other]) "$other のCSVを書き換えています。"
         }
     }
     $global:CsvGeneratorFixture.NameOverrides = @{}
@@ -262,7 +301,7 @@ try {
     $requestStart = $global:CsvGeneratorFixture.Requests.Count
     $otherHashes = @{}
     foreach ($other in @('stg', 'dev')) {
-        $otherHashes[$other] = (Get-FileHash (Join-Path $namingDirectory "targets-$other.csv")).Hash
+        $otherHashes[$other] = (Get-OutputHash $namingDirectory $other)
     }
     & $Generator -Environment prod -OutputDirectory $namingDirectory *> (Join-Path $scratch 'states.log')
     $enabledRows = @(Import-Csv (Join-Path $namingDirectory 'targets-prod.csv'))
@@ -272,7 +311,7 @@ try {
     Assert-CsvTest ($resourceRequests.Count -eq 2 -and @($resourceRequests | Where-Object { $_ -notmatch "/subscriptions/$($ids[0])/resourcegroups" }).Count -eq 0) '無効なサブスクリプションのリソースグループを取得しています。'
     Assert-CsvTest (@($stateRequests | Where-Object { ([uri]$_).AbsolutePath -eq '/subscriptions' }).Count -eq 1) '状態をサブスクリプションごとに問い合わせています。'
     foreach ($other in $otherHashes.Keys) {
-        Assert-CsvTest ((Get-FileHash (Join-Path $namingDirectory "targets-$other.csv")).Hash -ceq $otherHashes[$other]) "$other のCSVを書き換えています。"
+        Assert-CsvTest ((Get-OutputHash $namingDirectory $other) -ceq $otherHashes[$other]) "$other のCSVを書き換えています。"
     }
 
     # 全件無効でもエラーにせず、見出しだけを出力する。
@@ -305,7 +344,7 @@ try {
     $global:CsvGeneratorFixture.Scenario = '状態取得失敗'
     $before = @{}
     foreach ($environment in @('prod', 'stg', 'dev')) {
-        $before[$environment] = (Get-FileHash (Join-Path $namingDirectory "targets-$environment.csv")).Hash
+        $before[$environment] = (Get-OutputHash $namingDirectory $environment)
     }
     $requestStart = $global:CsvGeneratorFixture.Requests.Count
     $failed = $false
@@ -314,8 +353,50 @@ try {
     Assert-CsvTest $failed '状態一覧の取得失敗を成功として扱っています。'
     Assert-CsvTest (@($global:CsvGeneratorFixture.Requests | Select-Object -Skip $requestStart | Where-Object { $_ -match '/resourcegroups\?' }).Count -eq 0) '状態一覧を取得し終わる前にリソースグループを読んでいます。'
     foreach ($environment in @('prod', 'stg', 'dev')) {
-        Assert-CsvTest ((Get-FileHash (Join-Path $namingDirectory "targets-$environment.csv")).Hash -ceq $before[$environment]) "$environment のCSVを取得失敗時に上書きしています。"
+        Assert-CsvTest ((Get-OutputHash $namingDirectory $environment) -ceq $before[$environment]) "$environment のCSVを取得失敗時に上書きしています。"
     }
+    $global:CsvGeneratorFixture.Scenario = '正常'
+
+    # Webアプリ（kindにfunctionappを含まないsites。kindなしも含む）があるサブスクリプションだけを別のCSVへ分ける。
+    # 関数アプリとロジックアプリだけのサブスクリプションは分けない。Webアプリは次ページにあっても見つける。
+    $scenario = 'Webアプリの振り分け'
+    $scenarioCount++
+    $global:CsvGeneratorFixture.WebAppKinds = @{
+        $ids[0] = @('app')
+        $ids[1] = @('app,linux,container')
+        $ids[5] = @('functionapp')
+        $ids[6] = @('functionapp,workflowapp')
+        $ids[7] = @('functionapp,linux', 'app,linux')
+        $ids[8] = @($null)
+    }
+    $webAppDirectory = Join-Path $scratch 'webapp'
+    $requestStart = $global:CsvGeneratorFixture.Requests.Count
+    & $Generator -Environment prod -OutputDirectory $webAppDirectory *> (Join-Path $scratch 'webapp.log')
+    $withoutWebApps = @(Import-Csv (Join-Path $webAppDirectory 'targets-prod.csv'))
+    $withWebApps = @(Import-Csv (Join-Path $webAppDirectory 'targets-prod-appservice.csv'))
+    Assert-CsvTest ((($withoutWebApps.SubscriptionName | Sort-Object) -join ',') -ceq (@($ids[5], $ids[6]) -join ',')) 'Webアプリなしのサブスクリプションが違います。'
+    Assert-CsvTest ((($withWebApps.SubscriptionName | Sort-Object) -join ',') -ceq (@($ids[0], $ids[1], $ids[7], $ids[8]) -join ',')) 'Webアプリありのサブスクリプションが違います。'
+    Assert-CsvTest (($withWebApps[0].PSObject.Properties.Name -join ',') -ceq ($columns -join ',')) 'Webアプリ用のCSVが移行スクリプトの読む6列と違います。'
+    $webAppRows = @($withoutWebApps) + @($withWebApps) | Sort-Object SubscriptionName | ConvertTo-Csv
+    Assert-CsvTest (($webAppRows -join "`n") -ceq ((@($prod) | Sort-Object SubscriptionName | ConvertTo-Csv) -join "`n")) '振り分けで行の内容が変わっています。'
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $webAppDirectory 'targets-prod-appservice.csv'))
+    Assert-CsvTest (($bytes[0..2] -join ',') -eq '239,187,191') 'Webアプリ用のCSVがUTF-8 BOM付きではありません。'
+    $siteRequests = @($global:CsvGeneratorFixture.Requests | Select-Object -Skip $requestStart | Where-Object { ([uri]$_).AbsolutePath -match '/resources$' })
+    Assert-CsvTest ($siteRequests.Count -eq 12) 'Webアプリの一覧を、全サブスクリプション・次ページまで取得していません。'
+    Assert-CsvTest ((Get-Content (Join-Path $scratch 'webapp.log') -Raw) -match '2件 -> .+targets-prod\.csv' -and
+        (Get-Content (Join-Path $scratch 'webapp.log') -Raw) -match '4件 -> .+targets-prod-appservice\.csv') '2ファイルの件数を表示していません。'
+    $global:CsvGeneratorFixture.WebAppKinds = @{}
+
+    # Webアプリの一覧を取得できない場合、その環境の2ファイルとも上書きしない。
+    $scenario = 'Webアプリ一覧の取得失敗'
+    $scenarioCount++
+    $global:CsvGeneratorFixture.Scenario = 'Webアプリ取得失敗'
+    $before = Get-OutputHash $namingDirectory dev
+    $failed = $false
+    try { & $Generator -Environment dev -OutputDirectory $namingDirectory *> (Join-Path $scratch 'webapp-failure.log') }
+    catch { $failed = $true }
+    Assert-CsvTest $failed 'Webアプリ一覧の取得失敗を成功として扱っています。'
+    Assert-CsvTest ((Get-OutputHash $namingDirectory dev) -ceq $before) 'Webアプリ一覧の取得失敗時にCSVを上書きしています。'
     $global:CsvGeneratorFixture.Scenario = '正常'
 
     # 関数定義だけを読み、CSVには使わない日本語タグも元の文字列で返ることを確認する。
@@ -341,8 +422,8 @@ try {
     $defaultDirectory = Join-Path $temporaryRepository 'migration/generated'
     $defaultCsv = Join-Path $defaultDirectory 'targets-stg.csv'
     Assert-CsvTest (Test-Path $defaultCsv) '既定の出力先がmigration/generatedではありません。'
-    Assert-CsvTest (@(Get-ChildItem $defaultDirectory -Filter '*.csv').Count -eq 1) '既定出力でほかの環境のCSVも作っています。'
-    Assert-CsvTest ((Get-FileHash $defaultCsv).Hash -ceq (Get-FileHash (Join-Path $scratch 'targets-stg.csv')).Hash) '既定出力と明示出力でCSVの内容が違います。'
+    Assert-CsvTest (@(Get-ChildItem $defaultDirectory -Filter '*.csv').Count -eq 2 -and (Test-Path (Join-Path $defaultDirectory 'targets-stg-appservice.csv'))) '既定出力でほかの環境のCSVも作っているか、Webアプリ用のCSVがありません。'
+    Assert-CsvTest ((Get-OutputHash $defaultDirectory stg) -ceq (Get-OutputHash $scratch stg)) '既定出力と明示出力でCSVの内容が違います。'
     Assert-CsvTest (-not (Test-Path (Join-Path $temporaryRepository 'procedural-migration'))) '旧フォルダへ出力しています。'
 
     # 空の環境では、指定した環境のCSVだけを新規作成し、6列の見出しを残す。
@@ -352,11 +433,13 @@ try {
         $emptyDirectory = Join-Path $scratch "empty-$environment"
         $requestStart = $global:CsvGeneratorFixture.Requests.Count
         & $Generator -Environment $environment -OutputDirectory $emptyDirectory *> (Join-Path $scratch "empty-$environment.log")
-        $path = Join-Path $emptyDirectory "targets-$environment.csv"
-        Assert-CsvTest (@(Import-Csv $path).Count -eq 0) "$environment / 空のCSVにデータ行があります。"
-        $header = Get-Content $path -TotalCount 1
-        Assert-CsvTest (($header -replace '"', '') -ceq ($columns -join ',')) "$environment / 空のCSVに6列の見出しがありません。"
-        Assert-CsvTest (@(Get-ChildItem $emptyDirectory -Filter '*.csv').Count -eq 1) "$environment / ほかの環境のCSVも作成しています。"
+        foreach ($fileName in @("targets-$environment.csv", "targets-$environment-appservice.csv")) {
+            $path = Join-Path $emptyDirectory $fileName
+            Assert-CsvTest (@(Import-Csv $path).Count -eq 0) "$environment / 空の$fileName にデータ行があります。"
+            $header = Get-Content $path -TotalCount 1
+            Assert-CsvTest (($header -replace '"', '') -ceq ($columns -join ',')) "$environment / 空の$fileName に6列の見出しがありません。"
+        }
+        Assert-CsvTest (@(Get-ChildItem $emptyDirectory -Filter '*.csv').Count -eq 2) "$environment / ほかの環境のCSVも作成しています。"
         Assert-CsvTest (($global:CsvGeneratorFixture.Requests.Count - $requestStart) -eq 1) "$environment / 空の一覧以外にもAzureへ要求しています。"
     }
 
@@ -365,16 +448,14 @@ try {
     $global:CsvGeneratorFixture.Scenario = $scenario
     $before = @{}
     foreach ($environment in @('prod', 'stg', 'dev')) {
-        $path = Join-Path $scratch "targets-$environment.csv"
-        $before[$environment] = (Get-FileHash $path).Hash
+        $before[$environment] = Get-OutputHash $scratch $environment
     }
     $failed = $false
     try { & $Generator -Environment prod -OutputDirectory $scratch *> (Join-Path $scratch 'failure.log') }
     catch { $failed = $true }
     Assert-CsvTest $failed 'Azure取得失敗を成功として扱っています。'
     foreach ($environment in @('prod', 'stg', 'dev')) {
-        $path = Join-Path $scratch "targets-$environment.csv"
-        Assert-CsvTest ((Get-FileHash $path).Hash -ceq $before[$environment]) "$environment / 取得失敗時に既存CSVを上書きしています。"
+        Assert-CsvTest ((Get-OutputHash $scratch $environment) -ceq $before[$environment]) "$environment / 取得失敗時に既存CSVを上書きしています。"
     }
     # 無効な環境名と空の指定は、Azureを読まず、出力フォルダも作らずに拒否する。
     $scenario = '引数の拒否'
