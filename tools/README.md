@@ -52,6 +52,22 @@ Copy-Item .\migration\generated\targets-prod.csv .\migration\targets.csv
 
 続いて`common.ps1`の環境・移行元を指定し、[移行手順](../migration/README.md)に沿って事前確認します。保存先名が使用済みかどうかは、移行側の事前確認で調べます。このCSV作成スクリプトは、移行処理を開始しません。
 
+## サブスクリプション名のCSVを作る
+
+[convert_subscription_names.ps1](convert_subscription_names.ps1)は、`migration/generated/`の環境のCSV2つを読み、`SubscriptionName`列のIDをサブスクリプション名に置き換えたCSVを作ります。名前は、移行スクリプトと同じく`az login`で取得済みの一覧（`az account list --all`）から引きます。元のCSVとほかの列は変更しません。
+
+```powershell
+pwsh.exe -NoProfile -File .\tools\convert_subscription_names.ps1 -Environment dev
+```
+
+|読み取るCSV|作るCSV|
+|---|---|
+|`targets-<環境>.csv`|`targets-<環境>-names.csv`|
+|`targets-<環境>-appservice.csv`|`targets-<環境>-appservice-names.csv`|
+
+- CSVがない、または一覧にないIDがある場合は、何も書き出さずに停止します。対象のテナントへ`az login`し直してください。ログイン後に作成・名前変更したサブスクリプションも、ログインし直すと反映されます。
+- 同じ名前のサブスクリプションが複数ある場合は警告します。移行スクリプトは名前から1つに決められないため、その名前のCSVは`targets.csv`に使えません。IDのCSVを使ってください。
+
 ## 移行先へ設定する値
 
 ストレージの地域・保持期間・アクセス制御と、Log Analyticsの設定値は、[移行スクリプトの使い方](../migration/README.md#step1元の設定を残し新しい送信設定を作る)を参照してください。CSV作成スクリプトは名前と送信先の指定を作り、Azureの設定は変更しません。
