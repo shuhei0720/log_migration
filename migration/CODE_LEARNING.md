@@ -21,7 +21,7 @@ CSVの1行を`$target`へ取り出し、そのサブスクリプションの作�
 - `Read-MigrationRecord`で前回の作業記録を読み、`$record`へ入れます。初回は記録がないため`$null`です。[Read-MigrationRecordのDESCRIPTION](common.ps1#L446)
 - `Get-MigrationPlan`で現在の旧設定と作成先を調べます。`$plan.OldSettings`には旧診断設定・旧DCR関連付けのIDと設定値、`Discovery`には新設定の作成先IDと地域が入ります。[Get-MigrationPlanのDESCRIPTION](common.ps1#L638)
 
-対象サブスクリプションのロック一覧を取得し、各ロックの設定先と移行対象のIDを比べます。たとえば、ストレージアカウントに付いたロックは、そのBlobサービスの診断設定にも効きます。対象にロックがなければ、名前確認に必要な`Microsoft.Storage`の利用登録へ進みます。[Assert-NoMigrationLockのDESCRIPTION](common.ps1#L1074)
+対象サブスクリプションのロック一覧を取得し、各ロックの設定先と移行対象のIDを比べます。たとえば、ストレージアカウントに付いたロックは、そのBlobサービスの診断設定にも効きます。対象にロックがなければ、名前確認に必要な`Microsoft.Storage`の利用登録へ進みます。[Assert-NoMigrationLockのDESCRIPTION](common.ps1#L1082)
 
 以降のコードで、この調査結果に「Azureへ渡す設定値」を加えます。
 
@@ -215,7 +215,7 @@ step2が全件OKの場合だけ、作業記録を`$records`へ受け取って削
 
 **[1～18行](precheck.ps1#L1)｜`Get-MigrationPlan -Target $target`**
 
-CSVに書いたサブスクリプションごとに、状態が`Enabled`か確認し、旧設定と新設定の作成先を調べます。キャンセル済みなどはNGです。名前確認に必要な`Microsoft.Storage`が未登録なら登録して待ちます。既存の保存先は地域が一致すれば利用できます。ただし作業記録を渡さないため、同名の新診断設定があれば、今回作成したものでもNGにします。作業の再開にはstep1を使います。[Get-MigrationPlanのDESCRIPTION](common.ps1#L638)
+CSVに書いたサブスクリプションごとに、状態が`Enabled`か確認し、旧設定と新設定の作成先を調べます。キャンセル済みなどはNGです。移行元のLog AnalyticsとAutomationの除外一覧の変数が見つからない場合も、設定値の誤りとしてNGです。名前確認に必要な`Microsoft.Storage`が未登録なら登録して待ちます。既存の保存先は地域が一致すれば利用できます。ただし作業記録を渡さないため、同名の新診断設定があれば、今回作成したものでもNGにします。作業の再開にはstep1を使います。[Get-MigrationPlanのDESCRIPTION](common.ps1#L638)
 
 **[20～35行](precheck.ps1#L20)｜`catch`、`$results | Export-Csv`**
 

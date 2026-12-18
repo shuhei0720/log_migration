@@ -642,6 +642,7 @@ function Get-MigrationPlan {
     対象に直接付いたロックと親から継承したロックを確認してから、必要ならMicrosoft.Storageを登録してストレージ名の空きを調べる。
     新診断設定は、作業記録にない同名設定がある場合や、追加後に1リソース当たり5件を超える場合は作成できない。
     指定ポリシーが適用されていない場合や、サブスクリプションが有効（Enabled）でない場合も、エラーで止める。
+    移行元のLog AnalyticsとAutomationの除外一覧の変数が見つからない場合も、設定値の誤りとしてエラーで止める。
     作成先のID・名前・地域は、一時的な項目（Discovery）にまとめて返す。
     step1_copyはDiscoveryからAzureへ送る設定値を作り、JSONへ保存する前にDiscoveryを除く。
     OnlyOldSettingsを付けた場合は旧設定だけを集め、名前やポリシーなど作成前の確認は省く。Azureの設定は変えない。
@@ -679,6 +680,13 @@ function Get-MigrationPlan {
         $subscriptionState = (Invoke-ArmRequest "/subscriptions/$subscriptionId" -ApiVersion '2022-12-01').state
         if ($subscriptionState -ne 'Enabled') {
             throw "サブスクリプションが有効ではありません（キャンセル済みなど）: $subscriptionState"
+        }
+        # 移行元のLog Analyticsと除外一覧の変数があるか確認し、common.ps1の設定値の誤りを変更前に見つける。
+        if (-not (Invoke-ArmRequest $targetWorkspaceId -ApiVersion $apiVersions.Workspace -Optional)) {
+            throw "移行元のLog Analyticsが見つかりません。targetWorkspaceIdを確認してください: $targetWorkspaceId"
+        }
+        if (-not (Invoke-ArmRequest $excludedVariableId -ApiVersion $apiVersions.Variable -Optional)) {
+            throw "Automationの除外一覧の変数が見つかりません。AutomationAccountIdを確認してください: $excludedVariableId"
         }
         # Log宛てでもストレージを用意する。旧版で開始した作業は記録済みの保存先で再開する。
         if (-not $Record -and $Target.LogDestination -eq 'Log' -and -not $Target.StorageAccount) {

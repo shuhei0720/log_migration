@@ -566,6 +566,8 @@ function Reset-Fixture {
             description = '修正対象から外すSub'
         }
     }
+    # 移行元のLog Analytics。事前確認で存在を確かめる。
+    Add-FixtureResource $configuration.SourceWorkspace @{ location = 'japaneast'; properties = @{} }
     $global:ProceduralFixture.SourceWorkspace = $configuration.SourceWorkspace
     $global:ProceduralFixture.DiagnosticName = $configuration.DiagnosticName
     $global:ProceduralFixture.OldDcrIds = $configuration.OldDcrIds
@@ -1519,6 +1521,21 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
         $reports = @(Import-Csv (Join-Path $fixture.Repository 'copy_failures.csv'))
         Assert-Replay ($reports.Count -eq 1 -and $reports[0].SubscriptionId -eq $first -and $reports[0].Reason -like '*: Disabled') '複製失敗に状態を残す'
         Assert-Replay ($fixture.Resources.ContainsKey((Get-FixtureIds $second).Workspace) -and $second -in (Get-FixtureExcludedIds).Ids) 'ほかのSubは複製を続ける'
+    }
+    foreach ($missing in @(
+        @{ Name = '移行元LAW'; Key = 'SourceWorkspace'; Reason = '*移行元のLog Analyticsが見つかりません。targetWorkspaceId*' }
+        @{ Name = 'Automationの除外一覧の変数'; Key = 'ExcludedVariableId'; Reason = '*Automationの除外一覧の変数が見つかりません。AutomationAccountId*' }
+    )) {
+        Invoke-ReplayCase "$($missing.Name)の設定誤りは、事前確認とstep1の変更前に全Subで止める" {
+            $fixture = $global:ProceduralFixture
+            $fixture.Resources.Remove($fixture[$missing.Key])
+            Invoke-ReplayStep precheck -ExpectFailure
+            $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
+            Assert-Replay ($rows.Count -eq 2 -and @($rows | Where-Object { $_.Result -eq 'NG' -and $_.Reason -like $missing.Reason }).Count -eq 2) '全SubをNGにし、確認する設定名を理由に残す'
+            Invoke-ReplayStep copy -ExpectFailure
+            Assert-Replay ($fixture.Writes.Count -eq 0) 'step1でもAzureを変更しない'
+            Assert-Replay (@(Get-ChildItem (Join-Path $fixture.Repository 'records/dev') -Filter '*.json' -ErrorAction SilentlyContinue).Count -eq 0) '作業記録を作らない'
+        }
     }
     Invoke-ReplayCase 'step2以降と切り戻しはSubの状態を読まず、従来どおり動く' {
         $fixture = $global:ProceduralFixture
