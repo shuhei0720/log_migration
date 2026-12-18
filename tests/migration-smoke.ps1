@@ -111,7 +111,9 @@ function az {
                 $global:LASTEXITCODE = 1
                 return
             }
-            ConvertTo-Json @{ accessToken = 'offline-test-token'; expires_on = 4102444800 } -Compress
+            # 本物と同じJWT形式にし、2番目の部分へTokenClaims（既定はMFA済みのユーザー）を入れる。
+            $claims = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $global:ProceduralFixture.TokenClaims -Compress))).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+            ConvertTo-Json @{ accessToken = "offline.$claims.test-token"; expires_on = 4102444800 } -Compress
             return
         }
         throw "想定外CLI: $($arguments -join ' ')"
@@ -532,6 +534,7 @@ function Reset-Fixture {
         TokenReads = 0
         UnauthorizedReads = 0
         FailToken = $false
+        TokenClaims = @{ idtyp = 'user'; amr = @('pwd', 'mfa') }
         BadReadbackId = ''
         RollbackSubscriptions = @()
         WriteBeforeBackup = $false
@@ -1536,6 +1539,28 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
             Assert-Replay ($fixture.Writes.Count -eq 0) 'step1でもAzureを変更しない'
             Assert-Replay (@(Get-ChildItem (Join-Path $fixture.Repository 'records/dev') -Filter '*.json' -ErrorAction SilentlyContinue).Count -eq 0) '作業記録を作らない'
         }
+    }
+    Invoke-ReplayCase 'MFAのないユーザートークンは、事前確認とstep1の変更前に全Subで止める' {
+        $fixture = $global:ProceduralFixture
+        $fixture.TokenClaims = @{ idtyp = 'user'; amr = @('pwd') }
+        Invoke-ReplayStep precheck -ExpectFailure
+        $rows = @(Import-Csv (Join-Path $fixture.Repository 'precheck_results.csv'))
+        Assert-Replay ($rows.Count -eq 2 -and @($rows | Where-Object { $_.Result -eq 'NG' -and $_.Reason -like '*MFAがトークンにありません*' }).Count -eq 2) '全SubをMFAの理由でNGにする'
+        Invoke-ReplayStep copy -ExpectFailure
+        Assert-Replay ($fixture.Writes.Count -eq 0) 'step1でもAzureを変更しない'
+        Assert-Replay (@(Get-ChildItem (Join-Path $fixture.Repository 'records/dev') -Filter '*.json' -ErrorAction SilentlyContinue).Count -eq 0) '作業記録を作らない'
+    }
+    Invoke-ReplayCase 'MFA必須化の条件を満たすトークンとサービスプリンシパルは、MFAの確認を通す' {
+        $fixture = $global:ProceduralFixture
+        foreach ($claims in @(
+            @{ idtyp = 'user'; amr = @('pwd', 'mfa') }
+            @{ idtyp = 'user'; amr = @('pwd'); acrs = @('p1') }
+            @{ idtyp = 'app' }
+        )) {
+            $fixture.TokenClaims = $claims
+            Invoke-ReplayStep precheck
+        }
+        Assert-Replay ($fixture.Writes.Count -eq 0) '事前確認では変更0'
     }
     Invoke-ReplayCase 'step2以降と切り戻しはSubの状態を読まず、従来どおり動く' {
         $fixture = $global:ProceduralFixture

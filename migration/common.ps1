@@ -643,6 +643,7 @@ function Get-MigrationPlan {
     新診断設定は、作業記録にない同名設定がある場合や、追加後に1リソース当たり5件を超える場合は作成できない。
     指定ポリシーが適用されていない場合や、サブスクリプションが有効（Enabled）でない場合も、エラーで止める。
     移行元のLog AnalyticsとAutomationの除外一覧の変数が見つからない場合も、設定値の誤りとしてエラーで止める。
+    ユーザーのトークンがAzureのMFA必須化の条件を満たさない場合も、書き込みが拒否されるためエラーで止める。
     作成先のID・名前・地域は、一時的な項目（Discovery）にまとめて返す。
     step1_copyはDiscoveryからAzureへ送る設定値を作り、JSONへ保存する前にDiscoveryを除く。
     OnlyOldSettingsを付けた場合は旧設定だけを集め、名前やポリシーなど作成前の確認は省く。Azureの設定は変えない。
@@ -680,6 +681,13 @@ function Get-MigrationPlan {
         $subscriptionState = (Invoke-ArmRequest "/subscriptions/$subscriptionId" -ApiVersion '2022-12-01').state
         if ($subscriptionState -ne 'Enabled') {
             throw "サブスクリプションが有効ではありません（キャンセル済みなど）: $subscriptionState"
+        }
+        # AzureのMFA必須化（sys.mfa-write・sys.mfa-delete）と同じ条件で、書き込みに使うトークンを確認する。
+        # ユーザーのトークンは、amrにmfaか、acrsにp1が必要。サービスプリンシパルなどは対象外。
+        $payload = $script:accessToken.accessToken.Split('.')[1].Replace('-', '+').Replace('_', '/')
+        $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload + '=' * ((4 - $payload.Length % 4) % 4))) | ConvertFrom-Json
+        if ($claims.idtyp -eq 'user' -and 'mfa' -notin @($claims.amr) -and 'p1' -notin @($claims.acrs)) {
+            throw 'Azureへの書き込みに必要なMFAがトークンにありません。MFAを完了してaz loginし直してください。'
         }
         # 移行元のLog Analyticsと除外一覧の変数があるか確認し、common.ps1の設定値の誤りを変更前に見つける。
         if (-not (Invoke-ArmRequest $targetWorkspaceId -ApiVersion $apiVersions.Workspace -Optional)) {

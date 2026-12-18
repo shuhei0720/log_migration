@@ -21,7 +21,7 @@
 
 ## 1. 実行環境と入力を用意する
 
-PowerShell 7とAzure CLIを使います。対象サブスクリプションのOwnerとして`az login`を済ませてください。対象サブスクリプションを、管理グループで割り当てたポリシーから適用除外にできる権限も必要です。環境ごとのVM Insights修正用Automationアカウントの変数を読み書きできる権限（Automation Contributorなど）も必要です。Windows PowerShell 5.1では実行できません。
+PowerShell 7とAzure CLIを使います。対象サブスクリプションのOwnerとして`az login`を済ませてください。Azureの書き込みにはMFAが必要です。MFAなしのログインでは、precheckとstep1がNGになります。その場合は、Azureの書き込みエラーに表示される`az logout`と`az login ... --claims-challenge ...`でログインし直してください。対象サブスクリプションを、管理グループで割り当てたポリシーから適用除外にできる権限も必要です。環境ごとのVM Insights修正用Automationアカウントの変数を読み書きできる権限（Automation Contributorなど）も必要です。Windows PowerShell 5.1では実行できません。
 
 ### common.ps1に移行元と環境を指定する
 
@@ -103,7 +103,7 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 
 ### precheck：作成前の問題を見つける
 
-各サブスクリプションの状態が`Enabled`か確認し、キャンセル済み（直後は`Warned`、その後`Disabled`）など`Enabled`以外はNGにします。step1も書き込む前に同じ確認をし、そのサブスクリプションだけ止めます。移行元のLog Analytics（`targetWorkspaceId`）とAutomationの除外一覧の変数（`AutomationAccountId`）が存在するかも確認し、見つからなければ全サブスクリプションをNGにします。`common.ps1`の打ち間違いを、Azureを変更する前に見つけるためです。続いて、旧診断設定と旧DCR関連付けを探します。ストレージの子サービスとRedisの子DBも調べます。指定ポリシー3件の適用と12参照ID、保存先の地域、新規ストレージ名の空きと利用できる冗長性、新診断設定名の重複と上限5件を確認します。
+各サブスクリプションの状態が`Enabled`か確認し、キャンセル済み（直後は`Warned`、その後`Disabled`）など`Enabled`以外はNGにします。step1も書き込む前に同じ確認をし、そのサブスクリプションだけ止めます。移行元のLog Analytics（`targetWorkspaceId`）とAutomationの除外一覧の変数（`AutomationAccountId`）が存在するかも確認し、見つからなければ全サブスクリプションをNGにします。`common.ps1`の打ち間違いを、Azureを変更する前に見つけるためです。`az login`のトークンにMFAがない場合も、書き込みが拒否されるためNGにします。続いて、旧診断設定と旧DCR関連付けを探します。ストレージの子サービスとRedisの子DBも調べます。指定ポリシー3件の適用と12参照ID、保存先の地域、新規ストレージ名の空きと利用できる冗長性、新診断設定名の重複と上限5件を確認します。
 
 旧設定と作成先に、読み取り専用（`ReadOnly`）・削除（`CanNotDelete`）のロックがないか確認します。対象に直接設定されたロックと、サブスクリプション・リソースグループ・親リソースから継承したロックの両方を調べます。CSVで指定した保存先は再利用する場合も本体を調べます。配下の設定は、移行で作成・変更・削除するものだけが対象です。送信先が`None`・空欄の場合も、後で削除する旧設定を調べます。
 
