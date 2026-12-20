@@ -226,7 +226,8 @@ try {
     Assert-CsvTest ($orders.ResourceGroup -ceq 'rg-orders-prod-monitor-01') '後のページにあるalertグループを使えていません。'
     Assert-CsvTest ($orders.StorageAccount -ceq 'stordersprodarchjpe01') 'ストレージ名が命名規則と違います。'
     Assert-CsvTest ($orders.WorkspaceName -ceq 'log-orders-prod-archive-01') 'Log Analytics名が命名規則と違います。'
-    Assert-CsvTest ($stg[0].StorageAccount -ceq 'stcatalogstgarchjpe01') '取得した略称を小文字へそろえていません。'
+    Assert-CsvTest ($stg[0].StorageAccount -ceq 'stcatalogstgarchjpe01') 'ストレージ名の略称を小文字へそろえていません。'
+    Assert-CsvTest ($stg[0].ResourceGroup -ceq 'rg-CATALOG-stg-monitor-01' -and $stg[0].WorkspaceName -ceq 'log-CATALOG-stg-archive-01') 'RG・Log Analytics名の略称の大文字・小文字を変えています。'
     $payments = $dev | Where-Object SubscriptionName -eq $ids[3]
     Assert-CsvTest ($payments.ResourceGroup -ceq 'rg-payments-dev-monitor-01') '開発の名前にdevを使えていません。'
     $missing = $prod | Where-Object SubscriptionName -eq $ids[1]
@@ -251,7 +252,8 @@ try {
     # 略称が複数なら選ばず、他環境のsandや名前の途中にある文字列は環境名として扱わない。
     $namingCases = @(
         @{ Name = 'sandのみ'; Environment = 'dev'; Subscription = $ids[3]; Groups = @('rg-payments-sand-alert-01'); Service = 'payments' }
-        @{ Name = 'devとsandで同じ略称'; Environment = 'dev'; Subscription = $ids[3]; Groups = @('rg-PAY-sand-alert-01', 'rg-pay-dev-alert-01'); Service = 'pay' }
+        @{ Name = 'devとsandで同じ略称'; Environment = 'dev'; Subscription = $ids[3]; Groups = @('rg-Pay-sand-alert-01', 'rg-Pay-dev-alert-01'); Service = 'Pay' }
+        @{ Name = 'devとsandで大文字・小文字だけ違う略称'; Environment = 'dev'; Subscription = $ids[3]; Groups = @('rg-PAY-sand-alert-01', 'rg-pay-dev-alert-01'); Service = '<サービス略称>' }
         @{ Name = 'devとsandで異なる略称'; Environment = 'dev'; Subscription = $ids[3]; Groups = @('rg-one-dev-alert-01', 'rg-two-sand-alert-01'); Service = '<サービス略称>' }
         @{ Name = '環境名とalert末尾の不一致'; Environment = 'dev'; Subscription = $ids[3]; Groups = @('rg-pay-sandbox-alert-01', 'rg-pay-devops-alert-01', 'rg-pay-sand-alert-02', 'rg-pay-dev-alert-01-extra', 'rg-pay-sand-monitor-01'); Service = '<サービス略称>' }
         @{ Name = '略称内のsandを保持'; Environment = 'dev'; Subscription = $ids[3]; Groups = @('rg-sand-dev-alert-01'); Service = 'sand' }
@@ -277,7 +279,7 @@ try {
         & $Generator -Environment $case.Environment -OutputDirectory $namingDirectory *> (Join-Path $scratch 'naming.log')
         $row = @(Import-Csv (Join-Path $namingDirectory "targets-$($case.Environment).csv") | Where-Object SubscriptionName -eq $case.Subscription)[0]
         Assert-CsvTest ($row.ResourceGroup -ceq "rg-$($case.Service)-$($case.Environment)-monitor-01") '保存先RGの略称または環境名が違います。'
-        Assert-CsvTest ($row.StorageAccount -ceq "st$($case.Service)$($case.Environment)archjpe01") 'ストレージ名の略称または環境名が違います。'
+        Assert-CsvTest ($row.StorageAccount -ceq "st$($case.Service.ToLowerInvariant())$($case.Environment)archjpe01") 'ストレージ名の略称または環境名が違います。'
         Assert-CsvTest ($row.WorkspaceName -ceq "log-$($case.Service)-$($case.Environment)-archive-01") 'Log Analytics名の略称または環境名が違います。'
         $groupRequests = @($global:CsvGeneratorFixture.Requests | Select-Object -Skip $requestStart | Where-Object { $_ -match '/managementGroups/' })
         Assert-CsvTest ($groupRequests.Count -gt 0 -and @($groupRequests | Where-Object { $_ -notmatch "/managementGroups/$($managementGroups[$case.Environment])/descendants" }).Count -eq 0) '検索する管理グループが違います。'

@@ -84,11 +84,12 @@ foreach ($subscription in $subscriptions) {
     $resourceGroups = @(Get-AzureList "$armBase/subscriptions/$subscriptionId/resourcegroups?api-version=2022-09-01")
 
     # dev・sandで同じ略称が見つかれば1候補にまとめる。0件・複数の略称なら、人が埋める欄を残す。
+    # 略称は大文字・小文字を変えずに取り出すため、大文字・小文字だけ違う場合も別の略称として扱う。
     $serviceAbbreviations = @($resourceGroups | ForEach-Object {
         if ($_.name -match $pattern) {
-            $Matches.Service.ToLowerInvariant()
+            $Matches.Service
         }
-    } | Sort-Object -Unique)
+    } | Sort-Object -Unique -CaseSensitive)
     $serviceAbbreviation = '<サービス略称>'
     if ($serviceAbbreviations.Count -eq 1) {
         $serviceAbbreviation = $serviceAbbreviations[0]
@@ -97,7 +98,8 @@ foreach ($subscription in $subscriptions) {
         Write-Warning "$Environment / $subscriptionId : alert用グループから見つかった略称が$($serviceAbbreviations.Count)件です。CSVの<サービス略称>を置き換えてください。"
     }
 
-    $storageAccountName = "st${serviceAbbreviation}${environmentName}archjpe01"
+    # ストレージ名は小文字しか使えないため、ストレージ名だけ略称を小文字にする。
+    $storageAccountName = "st$($serviceAbbreviation.ToLowerInvariant())${environmentName}archjpe01"
     # 小文字英数字3～24文字・jpeが1か所という条件を満たさなければ警告し、略称は勝手に変えない。
     if ($serviceAbbreviations.Count -eq 1 -and ($storageAccountName -cnotmatch '^[a-z0-9]{3,24}$' -or
         [regex]::Matches($storageAccountName, 'jpe').Count -ne 1)) {
