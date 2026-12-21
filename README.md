@@ -9,6 +9,7 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 |[App Serviceの再起動の検証結果](migration/APP_SERVICE_RESTART.md)|診断設定の追加・削除でApp Serviceが再起動するか、移行作業への影響|
 |[コード学習ガイド](migration/CODE_LEARNING.md)|コードを上から読み、各部分の処理を理解する|
 |[環境別CSVの作成](tools/README.md)|管理グループとalert用リソースグループから、移行先の名前を作る|
+|[独自の診断設定の調査](tools/CUSTOM_DIAGNOSTICS.md)|1つのサブスクリプションで、移行対象のリソースにある独自の診断設定の割合と送り先の種類を調べる|
 |[実行時間の見積り](tools/ESTIMATE.md)|管理グループ配下の件数を読み取り、移行スクリプトの実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り](tools/ESTIMATE_APPSERVICE.md)|サブスクリプションをApp Serviceのあり・なしに分けて件数を数え、実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り結果](tools/ESTIMATE_APPSERVICE_RESULT.md)|dev・stg・prodをWebアプリのあり・なしに分けて求めた移行スクリプトの実行時間|
