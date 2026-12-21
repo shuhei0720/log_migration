@@ -5,8 +5,6 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 |資料・フォルダ|用途|
 |---|---|
 |[移行スクリプトの使い方](migration/README.md)|設定する変数・CSV・実行順・再開・切り戻し|
-|[移行方針](migration/MIGRATION_PLAN.md)|独自の診断設定の割合で、削除だけ・移行するサブスクリプションを分ける|
-|[ヒアリング文のテンプレート](migration/HEARING_TEMPLATE.md)|削除だけ・移行するサブスクリプションのサービス担当者へ、作業内容と影響を伝えて確認する|
 |[本番作業後のチェックリスト](migration/POST_MIGRATION_CHECKS.md)|旧設定の削除後に、移行結果を確認して作業完了を判定する|
 |[App Serviceの再起動の検証結果](migration/APP_SERVICE_RESTART.md)|診断設定の追加・削除でApp Serviceが再起動するか、移行作業への影響|
 |[コード学習ガイド](migration/CODE_LEARNING.md)|コードを上から読み、各部分の処理を理解する|
