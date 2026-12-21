@@ -1,6 +1,6 @@
-# 作業中だけ削除ロックを外す
+# 作業中だけロックを外す
 
-[migration_locks.ps1](migration_locks.ps1)は、[対応案](../migration/LOCK_OPTIONS.md)の案2のツールです。移行の作業の最初に削除ロック（`CanNotDelete`）を記録して外し、作業の最後に記録した設定で付け直します。正本（`migration/`）は変更しません。
+[migration_locks.ps1](migration_locks.ps1)は、[対応案](../migration/LOCK_OPTIONS.md)の案2のツールです。移行の作業の最初に削除ロック（`CanNotDelete`）と読み取り専用ロック（`ReadOnly`）を記録して外し、作業の最後に記録した設定で付け直します。正本（`migration/`）は変更しません。
 
 ## 実行する
 
@@ -9,7 +9,7 @@
 ```powershell
 az login
 
-# 最初に、削除ロックを記録して外す。
+# 最初に、ロックを記録して外す。
 pwsh.exe -NoProfile -File .\tools\migration_locks.ps1 -Action Remove
 
 # 正本の手順どおりに実行する。
@@ -39,7 +39,7 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 
 |`-Action`|内容|結果のCSV|
 |---|---|---|
-|`Remove`|`targets.csv`のサブスクリプションで、移行で変更する対象か、その親に付いた削除ロックを記録してから外す|`migration/generated/locks_remove_<環境>.csv`|
+|`Remove`|`targets.csv`のサブスクリプションで、移行で変更する対象か、その親に付いた削除ロック・読み取り専用ロックを記録してから外す|`migration/generated/locks_remove_<環境>.csv`|
 |`Restore`|記録のあるサブスクリプションで、記録した設定（種類・メモ・所有者）でロックを作り、読み直して確かめる|`locks_restore_<環境>.csv`|
 |`Check`|記録が残っている（外したまま）ロックをNGにする。Azureへは読み取りだけ|`locks_check_<環境>.csv`|
 
@@ -51,7 +51,7 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 
 |場合|動作|
 |---|---|
-|読み取り専用ロックがある|そのサブスクリプションのロックは1件も外さない。読み取り専用ロックがあると移行できないため|
+|種類を確認できないロック（削除・読み取り専用・`NotSpecified`以外）がある|そのサブスクリプションのロックは1件も外さない|
 |サブスクリプションが`Enabled`でない、トークンにMFAがない|外す・戻す前に止める|
 |作業中に、同じロックが別の値で付け直された|`Remove`では外し、戻すときは最初に記録した値を使う。`Restore`では上書きせずNGにする|
 |作業中に、ロックの場所のリソース・リソースグループが削除された|`Restore`で戻さず、`SKIP`にする|
@@ -62,7 +62,7 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 
 ## 注意すること
 
-- 外している間は、ロックの場所（リソースグループやサブスクリプション全体）のリソースを削除できます。サブスクリプション全体のロックを外した場合は、結果に表示します。
+- 外している間は、ロックの場所（リソースグループやサブスクリプション全体）のリソースを削除できます。読み取り専用ロックの場合は、変更もできます。サブスクリプション全体のロックを外した場合は、結果に表示します。
 - Azure Backupやポリシーなどで、作業中にロックが付け直されることがあります。先に[ロックの調査](LOCKS.md)の`Recreate`列を確認します。付け直された場合、正本の手順はロックでNGになるため、もう一度`Remove`を実行してから続けます。
 - 拒否割り当ては、このツールでは外せません。先に[拒否割り当ての調査](LOCKS.md)で確認します。
 

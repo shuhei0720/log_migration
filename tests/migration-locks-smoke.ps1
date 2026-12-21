@@ -2,7 +2,7 @@
 param([string]$Repository = (Split-Path $PSScriptRoot -Parent))
 $ErrorActionPreference = 'Stop'
 $checks = 0
-$scenarioCount = 10
+$scenarioCount = 11
 $scenario = '外す'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('migration-locks-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item $scratch -ItemType Directory
@@ -49,7 +49,7 @@ function Invoke-WebRequest {
     $fixture = Get-Content $env:LOCK_FIXTURE -Raw | ConvertFrom-Json -AsHashtable
     $path = [Uri]::UnescapeDataString(([uri]$Uri).AbsolutePath)
     $line = "$Method $path"
-    if ($Method -eq 'Delete' -and -not (Test-Path $env:LOCK_RECORD)) {
+    if ($Method -eq 'Delete' -and $path -match '^/subscriptions/([^/]+)/' -and -not (Test-Path (Join-Path $env:LOCK_RECORD_DIRECTORY "$($Matches[1]).json"))) {
         $line += ' BEFORE-RECORD'
     }
     Set-Content (Join-Path $env:LOCK_REQUESTS ([DateTime]::UtcNow.Ticks.ToString() + [guid]::NewGuid().ToString('N'))) $line
@@ -126,7 +126,7 @@ $output = Join-Path $scratch 'generated'
 $lockRecord = Join-Path $root "migration/records/dev/locks/$subA.json"
 $env:LOCK_FIXTURE = Join-Path $scratch 'fixture.json'
 $env:LOCK_REQUESTS = Join-Path $scratch 'requests'
-$env:LOCK_RECORD = $lockRecord
+$env:LOCK_RECORD_DIRECTORY = Split-Path $lockRecord -Parent
 
 function New-Token {
     param([string[]]$Amr)
@@ -152,6 +152,8 @@ $lock = @{
     Dcr = "/subscriptions/$subA/resourceGroups/$destination/providers/Microsoft.Insights/dataCollectionRules/dcr-lm-dev-archive-01$lockPath/lock-dcr"
     Subscription = "/subscriptions/$subA$lockPath/lock-sub"
     ReadOnly = "/subscriptions/$subB/resourceGroups/rg-b$lockPath/lock-readonly"
+    ReadOnlySubscription = "/subscriptions/$subB$lockPath/lock-sub-readonly"
+    Unknown = "$($id.nsgB)$lockPath/lock-unknown"
 }
 function New-Lock {
     param([string]$Id, [string]$Level = 'CanNotDelete', [hashtable]$Extra = @{})
@@ -185,6 +187,7 @@ $fixture = @{
         $lock.OtherStorage = New-Lock $lock.OtherStorage
         $lock.Dcr = New-Lock $lock.Dcr
         $lock.ReadOnly = New-Lock $lock.ReadOnly 'ReadOnly'
+        $lock.ReadOnlySubscription = New-Lock $lock.ReadOnlySubscription 'ReadOnly'
     }
     MissingScopes = @()
 }
@@ -234,7 +237,7 @@ $migrationRecord = @{
 
 try {
     # ---
-    # 外す：記録してから、対象とその親の削除ロックだけを外す。読み取り専用ロックや無効なサブスクリプションは1件も外さない。
+    # 外す：記録してから、対象とその親の削除ロック・読み取り専用ロックだけを外す。無効なサブスクリプションは1件も外さない。
     # ---
     Save-Fixture
     $failed = Invoke-Tool 'Remove' 'remove.log'
@@ -244,12 +247,16 @@ try {
     Assert-LockTest (($removed -join ',') -eq 'lock-dcr,lock-destination,lock-nsg1,lock-nsg3,lock-rg,lock-storage,lock-sub') "外したロックが違います: $($removed -join ',')"
     Assert-LockTest ($fixture.Locks.ContainsKey($lock.Nsg2) -and $fixture.Locks.ContainsKey($lock.Note) -and $fixture.Locks.ContainsKey($lock.OtherStorage) -and -not $fixture.Locks.ContainsKey($lock.Group)) '対象外のロックを外したか、対象のロックが残っています。'
     Assert-LockTest (@($rows | Where-Object { $_.LockId -like '*lock-sub' }).Detail -match 'サブスクリプション全体') 'サブスクリプション全体のロックを警告していません。'
-    Assert-LockTest ($fixture.Locks.ContainsKey($lock.ReadOnly) -and @($rows | Where-Object SubscriptionId -eq $subB).Result -eq 'NG' -and @($rows | Where-Object SubscriptionId -eq $subB).Detail -match '読み取り専用') '読み取り専用ロックのあるサブスクリプションを止めていません。'
+    $rowsB = @($rows | Where-Object SubscriptionId -eq $subB)
+    Assert-LockTest (-not $fixture.Locks.ContainsKey($lock.ReadOnly) -and -not $fixture.Locks.ContainsKey($lock.ReadOnlySubscription) -and $rowsB.Count -eq 2 -and @($rowsB | Where-Object Result -eq 'OK').Count -eq 2) '読み取り専用ロックを外していません。'
+    Assert-LockTest (@($rowsB | Where-Object { $_.LockId -eq $lock.ReadOnlySubscription }).Detail -match '変更・削除できる') 'サブスクリプション全体の読み取り専用ロックで、変更もできることを警告していません。'
     Assert-LockTest (@($rows | Where-Object SubscriptionId -eq $subC).Detail -match '有効ではありません') '無効なサブスクリプションを止めていません。'
     $requests = Get-Requests
     Assert-LockTest (@($requests | Where-Object { $_ -match 'BEFORE-RECORD' }).Count -eq 0) '記録を書く前にロックを外しています。'
-    Assert-LockTest (@($requests | Where-Object { $_ -match "^(Delete|Put) /subscriptions/($subB|$subC)" }).Count -eq 0 -and @($requests | Where-Object { $_ -match "^Get /subscriptions/$subC/" }).Count -eq 0) '止めたサブスクリプションへ書き込んだか、無効なサブスクリプションを調べています。'
-    Assert-LockTest (-not (Test-Path (Join-Path $recordDirectory "locks/$subB.json"))) '外していないサブスクリプションの記録を作っています。'
+    Assert-LockTest (@($requests | Where-Object { $_ -match "^(Delete|Put) /subscriptions/$subC" }).Count -eq 0 -and @($requests | Where-Object { $_ -match "^Get /subscriptions/$subC/" }).Count -eq 0) '止めたサブスクリプションへ書き込んだか、無効なサブスクリプションを調べています。'
+    $savedB = Get-Content (Join-Path $recordDirectory "locks/$subB.json") -Raw | ConvertFrom-Json -AsHashtable
+    Assert-LockTest ($savedB.Locks.Count -eq 2 -and @($savedB.Locks.Body.properties.level | Sort-Object -Unique) -join ',' -eq 'ReadOnly') '読み取り専用ロックの種類を記録していません。'
+    Assert-LockTest (-not (Test-Path (Join-Path $recordDirectory "locks/$subC.json"))) '外していないサブスクリプションの記録を作っています。'
     $saved = Get-Content $lockRecord -Raw | ConvertFrom-Json -AsHashtable
     Assert-LockTest ($saved.Locks.Count -eq 7 -and @($saved.Locks | Where-Object Id -eq $lock.Nsg1).Body.properties.owners[0].applicationId -eq 'app-1' -and @($saved.Locks | Where-Object Id -eq $lock.Group).Body.properties.notes -eq 'RGのロック') 'ロックの定義を記録していません。'
 
@@ -272,7 +279,7 @@ try {
     $scenario = '確認（外したまま）'
     Save-Fixture
     $failed = Invoke-Tool 'Check' 'check.log'
-    Assert-LockTest ($failed -and @($rows | Where-Object { $_.Result -eq 'NG' -and $_.Detail -match '外したまま' }).Count -eq 7) '外したままのロックを見つけていません。'
+    Assert-LockTest ($failed -and @($rows | Where-Object { $_.Result -eq 'NG' -and $_.Detail -match '外したまま' }).Count -eq 9) '外したままのロックを見つけていません。'
     Assert-LockTest (@(Get-Requests | Where-Object { $_ -notmatch '^Get ' }).Count -eq 0) '確認で書き込んでいます。'
 
     # ---
@@ -291,6 +298,7 @@ try {
     Assert-LockTest ($byName['lock-nsg3'].Result -eq 'SKIP' -and -not $fixture.Locks.ContainsKey($lock.Nsg3)) '削除されたリソースのロックを飛ばしていません。'
     Assert-LockTest ($byName['lock-rg'].Result -eq 'OK' -and $fixture.Locks[$lock.Group].properties.notes -eq 'RGのロック' -and $fixture.Locks[$lock.Nsg1].properties.owners[0].applicationId -eq 'app-1' -and -not $fixture.Locks[$lock.Nsg1].properties.notes) '記録した定義で戻していません。'
     Assert-LockTest (@(Get-Requests | Where-Object { $_ -match "^Put .*lock-destination" }).Count -eq 0) '別の値のロックへ書き込んでいます。'
+    Assert-LockTest ($fixture.Locks[$lock.ReadOnly].properties.level -eq 'ReadOnly' -and $fixture.Locks[$lock.ReadOnlySubscription].properties.level -eq 'ReadOnly' -and -not (Test-Path (Join-Path $recordDirectory "locks/$subB.json"))) '読み取り専用ロックを戻していないか、戻したサブスクリプションの記録を片付けていません。'
     Assert-LockTest (Test-Path $lockRecord) 'NGが残るのに記録を片付けています。'
     Save-Fixture
     $failed = Invoke-Tool 'Check' 'check-partial.log'
@@ -344,6 +352,18 @@ try {
     }
 
     # ---
+    # 種類を確認できないロック：そのサブスクリプションのロックは1件も外さず、記録も作らない。
+    # ---
+    $scenario = '種類を確認できないロック'
+    $fixture.Locks[$lock.Unknown] = New-Lock $lock.Unknown 'Unknown'
+    Save-Fixture
+    $failed = Invoke-Tool 'Remove' 'unknown.log' -SubscriptionIds @($subB)
+    Read-Fixture
+    Assert-LockTest ($failed -and @($rows | Where-Object SubscriptionId -eq $subB).Detail -match '種類を確認できない' -and $fixture.Locks.ContainsKey($lock.ReadOnly)) '種類を確認できないロックで止めていません。'
+    Assert-LockTest (@(Get-Requests | Where-Object { $_ -match '^(Delete|Put) ' }).Count -eq 0 -and -not (Test-Path (Join-Path $recordDirectory "locks/$subB.json"))) '種類を確認できないロックがあるのに書き込んだか、記録を作っています。'
+    $fixture.Locks.Remove($lock.Unknown)
+
+    # ---
     # 途中で止まった場合：外す・戻すの途中でプロセスが終了しても、もう一度実行すれば残りを続け、記録した値で戻す。
     # ---
     $scenario = '途中停止からの再実行'
@@ -390,5 +410,5 @@ try {
 }
 finally {
     Remove-Item $scratch -Recurse -Force
-    Remove-Item Env:LOCK_FIXTURE, Env:LOCK_REQUESTS, Env:LOCK_RECORD -ErrorAction SilentlyContinue
+    Remove-Item Env:LOCK_FIXTURE, Env:LOCK_REQUESTS, Env:LOCK_RECORD_DIRECTORY -ErrorAction SilentlyContinue
 }

@@ -81,11 +81,11 @@ foreach ($subscriptionId in $subscriptionIdList) {
 
         if ($Action -eq 'Remove') {
             # ---
-            # 4. 外す：移行で変更する対象のIDを集め、その対象か親に付いた削除ロックを選ぶ。
+            # 4. 外す：移行で変更する対象のIDを集め、その対象か親に付いた削除ロック・読み取り専用ロックを選ぶ。
             # 対象は、現在の旧設定（Get-MigrationPlan）、移行の作業記録にある旧設定・新設定・保存先と、事前確認がロックを調べる保存先
             # （リソースグループ、Log Analyticsとテーブル、新DCR、地域ごとの名前に変えたストレージ）。
             # 作業記録も使うのは、step3の後の切り戻しでは、旧設定がAzureに残っていないため。
-            # 読み取り専用ロックがあれば移行できないため、このサブスクリプションのロックは1件も外さない。
+            # 種類を確認できないロックがあれば、このサブスクリプションのロックは1件も外さない。
             # ---
             $target = @($targets | Where-Object SubscriptionId -eq $subscriptionId)[0]
             $plan = Get-MigrationPlan -Target $target -OnlyOldSettings
@@ -113,8 +113,8 @@ foreach ($subscriptionId in $subscriptionIdList) {
                         -not @($targetIds | Where-Object { $_ -eq $scope -or $_.StartsWith("$scope/", [StringComparison]::OrdinalIgnoreCase) }).Count)) {
                         continue
                     }
-                    if ($lock.properties.level -ne 'CanNotDelete') {
-                        throw "読み取り専用などのロックがあるため、ロックを外しません: $($lock.properties.level) $($lock.id)"
+                    if ($lock.properties.level -notin @('CanNotDelete', 'ReadOnly')) {
+                        throw "ロックの種類を確認できないため、ロックを外しません: $($lock.properties.level) $($lock.id)"
                     }
                     $locks += $lock
                 }
@@ -157,7 +157,11 @@ foreach ($subscriptionId in $subscriptionIdList) {
                     $detail = '外した。作業中に別の値で付け直されていたため、戻すときは最初に記録した値を使う'
                 }
                 if ($lock.id -match '^/subscriptions/[^/]+/providers/Microsoft\.Authorization/locks/') {
-                    $detail += '。サブスクリプション全体のロックのため、戻すまでサブスクリプション内のリソースを削除できる'
+                    $operation = '削除'
+                    if ($lock.properties.level -eq 'ReadOnly') {
+                        $operation = '変更・削除'
+                    }
+                    $detail += "。サブスクリプション全体のロックのため、戻すまでサブスクリプション内のリソースを$($operation)できる"
                 }
                 $results += [pscustomobject]@{ SubscriptionId = $subscriptionId; LockId = $lock.id; Level = $lock.properties.level; Result = 'OK'; Detail = $detail }
             }
