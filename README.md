@@ -12,6 +12,7 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 |[環境別CSVの作成](tools/README.md)|管理グループとalert用リソースグループから、移行先の名前を作る|
 |[独自の診断設定の調査](tools/CUSTOM_DIAGNOSTICS.md)|1つのサブスクリプションで、移行対象のリソースにある独自の診断設定の割合と送り先の種類を調べる|
 |[ロックと拒否割り当ての調査](tools/LOCKS.md)|targets.csvのサブスクリプションで、移行の作業を止めるロックと拒否割り当てを調べる|
+|[作業中だけ削除ロックを外す](tools/LOCK_RELEASE.md)|作業の最初に削除ロックを記録して外し、最後に同じ設定で付け直す|
 |[実行時間の見積り](tools/ESTIMATE.md)|管理グループ配下の件数を読み取り、移行スクリプトの実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り](tools/ESTIMATE_APPSERVICE.md)|サブスクリプションをApp Serviceのあり・なしに分けて件数を数え、実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り結果](tools/ESTIMATE_APPSERVICE_RESULT.md)|dev・stg・prodをWebアプリのあり・なしに分けて求めた移行スクリプトの実行時間|
