@@ -26,7 +26,16 @@ pwsh.exe -NoProfile -File .\tools\migration_locks.ps1 -Action Check
 pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 ```
 
-切り戻しも同じく、`rollback.ps1`の前に`Remove`、`rollback_check.ps1`の後に`Restore`と`Check`を実行します。
+切り戻しも同じく、`rollback.ps1`の前に`Remove`、`rollback_check.ps1`の後に`Restore`と`Check`を実行します。一部のサブスクリプションだけ切り戻す場合は、`rollback.ps1`と同じSub IDを`-SubscriptionIds`に指定し、ほかのサブスクリプションのロックを外さないようにします。
+
+```powershell
+# PowerShell 7から実行する。複数のSubは'Sub ID 1', 'Sub ID 2'のように指定する。
+.\tools\migration_locks.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
+.\migration\rollback.ps1 -SubscriptionIds '対象Sub ID'
+.\migration\rollback_check.ps1 -SubscriptionIds '対象Sub ID'
+.\tools\migration_locks.ps1 -Action Restore -SubscriptionIds '対象Sub ID'
+.\tools\migration_locks.ps1 -Action Check
+```
 
 |`-Action`|内容|結果のCSV|
 |---|---|---|

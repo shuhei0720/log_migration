@@ -1,6 +1,8 @@
 #Requires -Version 7.0
 param(
     [Parameter(Mandatory)][ValidateSet('Remove', 'Restore', 'Check')][string]$Action,
+    # 切り戻すサブスクリプションだけを扱う場合など、対象を選ぶ。省略すると、CSV（Remove）か記録（Restore・Check）の全サブスクリプションを扱う。
+    [string[]]$SubscriptionIds,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')
 )
 
@@ -14,8 +16,17 @@ $ErrorActionPreference = 'Stop'
 $lockApiVersion = '2020-05-01'
 $lockDirectory = Join-Path $recordDirectory 'locks'
 $results = @()
+$subscriptionIdList = @(if ($Action -eq 'Remove') { $targets.SubscriptionId } else { @(Get-ChildItem $lockDirectory -Filter '*.json' -ErrorAction SilentlyContinue).BaseName })
+if ($PSBoundParameters.ContainsKey('SubscriptionIds')) {
+    # 指定したIDが空・重複・対象にない場合は止める。誤って別のサブスクリプションのロックを外さないため。
+    if ($SubscriptionIds.Count -eq 0 -or @($SubscriptionIds | Where-Object { $_ -notin $subscriptionIdList }).Count -or
+        @($SubscriptionIds | Sort-Object -Unique).Count -ne $SubscriptionIds.Count) {
+        throw 'Removeはtargets.csv、Restore・Checkはロックの記録にあるSub IDを、重複なく指定してください。'
+    }
+    $subscriptionIdList = @($subscriptionIdList | Where-Object { $_ -in $SubscriptionIds })
+}
 
-foreach ($subscriptionId in @(if ($Action -eq 'Remove') { $targets.SubscriptionId } else { @(Get-ChildItem $lockDirectory -Filter '*.json' -ErrorAction SilentlyContinue).BaseName })) {
+foreach ($subscriptionId in $subscriptionIdList) {
     $lockId = ''
     try {
         # ---

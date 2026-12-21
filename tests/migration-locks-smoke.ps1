@@ -2,7 +2,7 @@
 param([string]$Repository = (Split-Path $PSScriptRoot -Parent))
 $ErrorActionPreference = 'Stop'
 $checks = 0
-$scenarioCount = 8
+$scenarioCount = 9
 $scenario = '外す'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('migration-locks-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item $scratch -ItemType Directory
@@ -196,12 +196,19 @@ function Get-Requests {
     @(Get-ChildItem $env:LOCK_REQUESTS -File | Sort-Object Name | ForEach-Object { Get-Content $_.FullName })
 }
 function Invoke-Tool {
-    param([string]$Action, [string]$Log)
+    param([string]$Action, [string]$Log, [string[]]$SubscriptionIds)
     $failed = $false
-    try { & $tool -Action $Action -OutputDirectory $output *> (Join-Path $scratch $Log) }
-    catch { $failed = $true }
+    $csv = Join-Path $output "locks_$($Action.ToLowerInvariant())_dev.csv"
+    Remove-Item $csv -ErrorAction SilentlyContinue
+    $selection = @{}
+    if ($PSBoundParameters.ContainsKey('SubscriptionIds')) {
+        $selection.SubscriptionIds = $SubscriptionIds
+    }
+    $script:errorMessage = ''
+    try { & $tool -Action $Action -OutputDirectory $output @selection *> (Join-Path $scratch $Log) }
+    catch { $failed = $true; $script:errorMessage = $_.Exception.Message }
     $script:log = Get-Content (Join-Path $scratch $Log) -Raw
-    $script:rows = @(Import-Csv (Join-Path $output "locks_$($Action.ToLowerInvariant())_dev.csv"))
+    $script:rows = @(if (Test-Path $csv) { Import-Csv $csv })
     return $failed
 }
 
@@ -313,6 +320,19 @@ try {
     Assert-LockTest ($failed -and @($rows | Where-Object SubscriptionId -eq $subA).Detail -match 'MFA') 'MFAがないのに止めていません。'
     Assert-LockTest (@(Get-Requests | Where-Object { $_ -match '^(Delete|Put) ' }).Count -eq 0 -and -not (Test-Path $lockRecord)) 'MFAがないのに書き込んだか、記録を作っています。'
     $fixture.Token = New-Token @('pwd', 'mfa')
+
+    # ---
+    # Sub IDの指定：指定したサブスクリプションだけを扱う。CSVにないIDや重複は、Azureへ問い合わせる前に止める。
+    # ---
+    $scenario = 'Sub IDの指定'
+    Save-Fixture
+    $failed = Invoke-Tool 'Remove' 'filter.log' -SubscriptionIds @($subC)
+    Assert-LockTest ($failed -and @($rows.SubscriptionId | Sort-Object -Unique) -join ',' -eq $subC -and @(Get-Requests | Where-Object { $_ -match "/subscriptions/($subA|$subB)" }).Count -eq 0) '指定していないサブスクリプションを扱っています。'
+    foreach ($selection in @(, @('44444444-4444-4444-4444-444444444444')), @(, @($subA, $subA))) {
+        Save-Fixture
+        $failed = Invoke-Tool 'Remove' 'filter2.log' -SubscriptionIds $selection[0]
+        Assert-LockTest ($failed -and $errorMessage -match '重複なく' -and @(Get-Requests).Count -eq 0) "誤ったSub IDの指定で止めていません: $($selection[0] -join ',')"
+    }
 
     # ---
     # 別の環境の記録：そのサブスクリプションは戻さない。
