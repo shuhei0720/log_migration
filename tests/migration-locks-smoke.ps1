@@ -2,7 +2,7 @@
 param([string]$Repository = (Split-Path $PSScriptRoot -Parent))
 $ErrorActionPreference = 'Stop'
 $checks = 0
-$scenarioCount = 9
+$scenarioCount = 10
 $scenario = '外す'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('migration-locks-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item $scratch -ItemType Directory
@@ -98,6 +98,10 @@ function Invoke-WebRequest {
             }
         }
         [IO.File]::WriteAllText($env:LOCK_FIXTURE, (ConvertTo-Json $fixture -Depth 14), [Text.UTF8Encoding]::new($false))
+        # 途中停止の試験：指定した種類の最初の書き込みをAzureへ反映した直後に、プロセスを終了する。
+        if ($env:LOCK_KILL -and $env:LOCK_KILL -eq $Method) {
+            [Environment]::Exit(9)
+        }
     }
     elseif ($path -match '^/subscriptions/[^/]+/resourceGroups/[^/]+$') {
         if ($path -in $fixture.Groups) { $response.Content = ConvertTo-Json @{ id = $path; location = 'japaneast' } -Compress } else { & $notFound }
@@ -338,6 +342,41 @@ try {
         $failed = Invoke-Tool 'Remove' 'filter2.log' -SubscriptionIds $selection[0]
         Assert-LockTest ($failed -and $errorMessage -match '重複なく' -and @(Get-Requests).Count -eq 0) "誤ったSub IDの指定で止めていません: $($selection[0] -join ',')"
     }
+
+    # ---
+    # 途中で止まった場合：外す・戻すの途中でプロセスが終了しても、もう一度実行すれば残りを続け、記録した値で戻す。
+    # ---
+    $scenario = '途中停止からの再実行'
+    Save-Fixture
+    $before = @($fixture.Locks.Keys).Count
+    $env:LOCK_KILL = 'Delete'
+    & pwsh -NoProfile -File $tool -Action Remove -OutputDirectory $output -SubscriptionIds $subA *> (Join-Path $scratch 'kill-remove.log')
+    $exitCode = $LASTEXITCODE
+    Remove-Item Env:LOCK_KILL
+    Read-Fixture
+    $saved = Get-Content $lockRecord -Raw | ConvertFrom-Json -AsHashtable
+    Assert-LockTest ($exitCode -eq 9 -and @(Get-Requests | Where-Object { $_ -match '^Delete ' }).Count -eq 1 -and @($fixture.Locks.Keys).Count -eq $before - 1 -and $saved.Locks.Count -eq 6) "外す途中で止まった状態を作れていません: exit=$exitCode"
+    Save-Fixture
+    $failed = Invoke-Tool 'Remove' 'resume-remove.log' -SubscriptionIds @($subA)
+    Read-Fixture
+    $saved = Get-Content $lockRecord -Raw | ConvertFrom-Json -AsHashtable
+    Assert-LockTest (-not $failed -and @($rows | Where-Object Result -eq 'OK').Count -eq 5 -and @($fixture.Locks.Keys).Count -eq $before - 6 -and $saved.Locks.Count -eq 6 -and @($saved.Locks | Where-Object Id -eq $lock.Group).Body.properties.notes -eq 'RGのロック') '再実行で残りのロックを外していないか、記録を変えています。'
+    Save-Fixture
+    $env:LOCK_KILL = 'Put'
+    & pwsh -NoProfile -File $tool -Action Restore -OutputDirectory $output -SubscriptionIds $subA *> (Join-Path $scratch 'kill-restore.log')
+    $exitCode = $LASTEXITCODE
+    Remove-Item Env:LOCK_KILL
+    Read-Fixture
+    Assert-LockTest ($exitCode -eq 9 -and @(Get-Requests | Where-Object { $_ -match '^Put ' }).Count -eq 1 -and (Test-Path $lockRecord)) "戻す途中で止まった状態を作れていません: exit=$exitCode"
+    Save-Fixture
+    $failed = Invoke-Tool 'Restore' 'resume-restore.log' -SubscriptionIds @($subA)
+    Read-Fixture
+    $restoredLocks = @($saved.Locks | Where-Object { $fixture.Locks.ContainsKey($_.Id) -and $fixture.Locks[$_.Id].properties.level -eq $_.Body.properties.level -and $fixture.Locks[$_.Id].properties.notes -eq $_.Body.properties.notes })
+    Assert-LockTest (-not $failed -and $restoredLocks.Count -eq 6 -and @($rows | Where-Object Detail -eq '戻し済み').Count -eq 1 -and @(Get-Requests | Where-Object { $_ -match '^Put ' }).Count -eq 5) '再実行で残りを戻していないか、戻したロックを作り直しています。'
+    Assert-LockTest (-not (Test-Path $lockRecord) -and @(Get-ChildItem (Join-Path $recordDirectory 'locks/restored') -Filter "$subA-*.json").Count -eq 2) '記録をrestored/へ移していません。'
+    Save-Fixture
+    $failed = Invoke-Tool 'Check' 'resume-check.log'
+    Assert-LockTest (-not $failed -and $rows.Count -eq 0) '戻した後の確認でNGにしています。'
 
     # ---
     # 別の環境の記録：そのサブスクリプションは戻さない。
