@@ -7,9 +7,11 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 |[移行スクリプトの使い方](migration/README.md)|設定する変数・CSV・実行順・再開・切り戻し|
 |[本番作業後のチェックリスト](migration/POST_MIGRATION_CHECKS.md)|旧設定の削除後に、移行結果を確認して作業完了を判定する|
 |[App Serviceの再起動の検証結果](migration/APP_SERVICE_RESTART.md)|診断設定の追加・削除でApp Serviceが再起動するか、移行作業への影響|
+|[削除ロックがある場合の対応案](migration/LOCK_OPTIONS.md)|旧設定に削除ロックが効く場合の3つの対応案と、案ごとの担当者への連絡文のテンプレート|
 |[コード学習ガイド](migration/CODE_LEARNING.md)|コードを上から読み、各部分の処理を理解する|
 |[環境別CSVの作成](tools/README.md)|管理グループとalert用リソースグループから、移行先の名前を作る|
 |[独自の診断設定の調査](tools/CUSTOM_DIAGNOSTICS.md)|1つのサブスクリプションで、移行対象のリソースにある独自の診断設定の割合と送り先の種類を調べる|
+|[ロックと拒否割り当ての調査](tools/LOCKS.md)|targets.csvのサブスクリプションで、移行の作業を止めるロックと拒否割り当てを調べる|
 |[実行時間の見積り](tools/ESTIMATE.md)|管理グループ配下の件数を読み取り、移行スクリプトの実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り](tools/ESTIMATE_APPSERVICE.md)|サブスクリプションをApp Serviceのあり・なしに分けて件数を数え、実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り結果](tools/ESTIMATE_APPSERVICE_RESULT.md)|dev・stg・prodをWebアプリのあり・なしに分けて求めた移行スクリプトの実行時間|
