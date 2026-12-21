@@ -54,8 +54,11 @@ foreach ($subscriptionId in $subscriptionIdList) {
                 $lockId = $lock.Id
                 $current = Get-WritableBody (Invoke-ArmRequest $lock.Id -ApiVersion $lockApiVersion -Optional) 'Lock'
                 $detail = '外したまま。Restoreで戻す'
-                if ($current) {
+                if ($current -and (Test-Configuration $current $lock.Body -Exact)) {
                     $detail = '戻っているが記録が残っている。Restoreで記録を片付ける'
+                }
+                elseif ($current) {
+                    $detail = '記録と別の値のロックがある。値を確かめて、記録と同じにするか削除してから、Restoreする'
                 }
                 $results += [pscustomobject]@{ SubscriptionId = $subscriptionId; LockId = $lock.Id; Level = $lock.Body.properties.level; Result = 'NG'; Detail = $detail }
             }

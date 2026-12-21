@@ -288,6 +288,11 @@ try {
     Assert-LockTest ($byName['lock-rg'].Result -eq 'OK' -and $fixture.Locks[$lock.Group].properties.notes -eq 'RGのロック' -and $fixture.Locks[$lock.Nsg1].properties.owners[0].applicationId -eq 'app-1' -and -not $fixture.Locks[$lock.Nsg1].properties.notes) '記録した定義で戻していません。'
     Assert-LockTest (@(Get-Requests | Where-Object { $_ -match "^Put .*lock-destination" }).Count -eq 0) '別の値のロックへ書き込んでいます。'
     Assert-LockTest (Test-Path $lockRecord) 'NGが残るのに記録を片付けています。'
+    Save-Fixture
+    $failed = Invoke-Tool 'Check' 'check-partial.log'
+    $byName = @{}
+    foreach ($row in $rows) { $byName[$row.LockId.Split('/')[-1]] = $row }
+    Assert-LockTest ($failed -and $byName['lock-rg'].Detail -match '記録が残っている' -and $byName['lock-destination'].Detail -match '別の値' -and $byName['lock-nsg3'].Detail -match '外したまま') '確認で、戻したロック・別の値のロック・外したままのロックを分けていません。'
 
     # ---
     # もう一度戻す：NGの原因を直すと、残りを戻し、記録をrestored/へ移す。
