@@ -80,4 +80,4 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 |すべて戻した後|最初に記録した値で戻り、記録は`restored/`へ移る。`Check`・step4はOK|
 |step3の後の切り戻し|ロックがあるとrollbackはNG。`Remove -SubscriptionIds`で作業記録から2件を外すと、rollback・rollback_checkはOK。`Restore`で戻る|
 
-ロックの一覧は、削除の直後に数秒古い内容を返すことがありました。`Remove`の直後の事前確認で、外したロックがNGに出た場合は、少し待ってから再実行します。
+外した直後は、IDで読み直しても外す前の内容が返ることがありました。ツールは、外した後と戻した後に、10秒ずつ待って6回まで読み直します。ロックの一覧も、削除の直後に数秒古い内容を返すことがありました。`Remove`の直後の事前確認で、外したロックがNGに出た場合は、少し待ってから再実行します。

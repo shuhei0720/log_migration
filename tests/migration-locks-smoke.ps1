@@ -2,7 +2,7 @@
 param([string]$Repository = (Split-Path $PSScriptRoot -Parent))
 $ErrorActionPreference = 'Stop'
 $checks = 0
-$scenarioCount = 11
+$scenarioCount = 12
 $scenario = '外す'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('migration-locks-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item $scratch -ItemType Directory
@@ -44,6 +44,7 @@ function az {
     }
     throw "想定外のaz: $arguments"
 }
+function Start-Sleep { }
 function Invoke-WebRequest {
     param($Uri, $Method = 'Get', $Headers, $ContentType, $TimeoutSec, $Body, [switch]$SkipHttpErrorCheck, $OperationTimeoutSeconds)
     $fixture = Get-Content $env:LOCK_FIXTURE -Raw | ConvertFrom-Json -AsHashtable
@@ -78,10 +79,17 @@ function Invoke-WebRequest {
     }
     elseif ($path -match '/providers/Microsoft\.Authorization/locks/[^/]+$') {
         $key = @($fixture.Locks.Keys | Where-Object { $_ -eq $path })[0]
-        if ($Method -eq 'Get') {
+        # 読み直しの遅れの試験：外した・作った直後のGETに、Lagの回数だけ前の内容を返す。
+        $stale = $fixture.Stale[$path]
+        if ($Method -eq 'Get' -and $stale -and $stale.Count -gt 0) {
+            $stale.Count--
+            if ($stale.Lock) { $response.Content = ConvertTo-Json $stale.Lock -Depth 10 -Compress } else { & $notFound }
+        }
+        elseif ($Method -eq 'Get') {
             if ($key) { $response.Content = ConvertTo-Json $fixture.Locks[$key] -Depth 10 -Compress } else { & $notFound }
         }
         elseif ($Method -eq 'Delete') {
+            if ($key -and $fixture.Lag) { $fixture.Stale[$path] = @{ Lock = $fixture.Locks[$key]; Count = $fixture.Lag } }
             if ($key) { $fixture.Locks.Remove($key) }
             $response.Content = ''
         }
@@ -93,6 +101,7 @@ function Invoke-WebRequest {
             }
             else {
                 $sent = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json -AsHashtable
+                if ($fixture.Lag) { $fixture.Stale[$path] = @{ Lock = $(if ($key) { $fixture.Locks[$key] }); Count = $fixture.Lag } }
                 $fixture.Locks[$path] = @{ id = $path; name = $path.Split('/')[-1]; type = 'Microsoft.Authorization/locks'; properties = $sent.properties }
                 $response.Content = ConvertTo-Json $fixture.Locks[$path] -Depth 10 -Compress
             }
@@ -190,6 +199,8 @@ $fixture = @{
         $lock.ReadOnlySubscription = New-Lock $lock.ReadOnlySubscription 'ReadOnly'
     }
     MissingScopes = @()
+    Lag = 0
+    Stale = @{}
 }
 function Save-Fixture {
     [IO.File]::WriteAllText($env:LOCK_FIXTURE, (ConvertTo-Json $script:fixture -Depth 14), [Text.UTF8Encoding]::new($false))
@@ -362,6 +373,21 @@ try {
     Assert-LockTest ($failed -and @($rows | Where-Object SubscriptionId -eq $subB).Detail -match '種類を確認できない' -and $fixture.Locks.ContainsKey($lock.ReadOnly)) '種類を確認できないロックで止めていません。'
     Assert-LockTest (@(Get-Requests | Where-Object { $_ -match '^(Delete|Put) ' }).Count -eq 0 -and -not (Test-Path (Join-Path $recordDirectory "locks/$subB.json"))) '種類を確認できないロックがあるのに書き込んだか、記録を作っています。'
     $fixture.Locks.Remove($lock.Unknown)
+
+    # ---
+    # 読み直しの遅れ：外した・作った直後に前の内容が返っても、待って読み直し、NGにしない。
+    # ---
+    $scenario = '読み直しの遅れ'
+    $fixture.Lag = 2
+    Save-Fixture
+    $failed = Invoke-Tool 'Remove' 'lag-remove.log' -SubscriptionIds @($subB)
+    Read-Fixture
+    Assert-LockTest (-not $failed -and -not $fixture.Locks.ContainsKey($lock.ReadOnly) -and @(Get-Requests | Where-Object { $_ -eq "Get $($lock.ReadOnly)" }).Count -eq 3) '外した直後の古い内容でNGにしたか、読み直していません。'
+    Save-Fixture
+    $failed = Invoke-Tool 'Restore' 'lag-restore.log' -SubscriptionIds @($subB)
+    Read-Fixture
+    Assert-LockTest (-not $failed -and $fixture.Locks[$lock.ReadOnly].properties.level -eq 'ReadOnly' -and @(Get-Requests | Where-Object { $_ -eq "Get $($lock.ReadOnly)" }).Count -eq 4) '作った直後の古い内容でNGにしたか、読み直していません。'
+    $fixture.Lag = 0
 
     # ---
     # 途中で止まった場合：外す・戻すの途中でプロセスが終了しても、もう一度実行すれば残りを続け、記録した値で戻す。

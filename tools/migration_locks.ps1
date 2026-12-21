@@ -143,13 +143,22 @@ foreach ($subscriptionId in $subscriptionIdList) {
 
             # ---
             # 6. ロックを外し、Azureから読み直して無くなったことを確かめる。
+            # 外した直後は、読み直しても外す前の内容が返ることがあるため、10秒ずつ待って6回まで読み直す。
             # 記録済みのロックが、作業中に別の値で付け直されていても外す。戻すときは最初に記録した定義を使う。
             # ---
             foreach ($lock in $locks) {
                 $lockId = $lock.id
                 $saved = @($record.Locks | Where-Object Id -eq $lock.id)[0]
                 $null = Invoke-ArmRequest $lock.id -Method Delete -ApiVersion $lockApiVersion -Optional
-                if (Invoke-ArmRequest $lock.id -ApiVersion $lockApiVersion -Optional) {
+                $remaining = $true
+                foreach ($attempt in 1..6) {
+                    if (-not (Invoke-ArmRequest $lock.id -ApiVersion $lockApiVersion -Optional)) {
+                        $remaining = $false
+                        break
+                    }
+                    Start-Sleep -Seconds 10
+                }
+                if ($remaining) {
                     throw "ロックを外した後も残っています: $($lock.id)"
                 }
                 $detail = '外した'
@@ -176,6 +185,7 @@ foreach ($subscriptionId in $subscriptionIdList) {
         # 7. 戻す：記録したロックを、記録した定義で作り、Azureから読み直して一致を確かめる。
         # 同じ定義のロックがすでにあれば、戻し済みとして作り直さない。別の値に変わっていれば、上書きせずNGにする。
         # 作れず、ロックの場所（リソース・リソースグループ）が作業中に削除されていた場合は、戻す先がないため飛ばす。
+        # 作った直後は、読み直しても作る前の内容が返ることがあるため、10秒ずつ待って6回まで読み直す。
         # ---
         $ok = $true
         foreach ($lock in $record.Locks) {
@@ -221,7 +231,16 @@ foreach ($subscriptionId in $subscriptionIdList) {
                 $results += $row
                 continue
             }
-            if (-not (Test-Configuration (Get-WritableBody (Invoke-ArmRequest $lock.Id -ApiVersion $lockApiVersion) 'Lock') $lock.Body -Exact)) {
+            $matched = $false
+            foreach ($attempt in 1..6) {
+                $current = Get-WritableBody (Invoke-ArmRequest $lock.Id -ApiVersion $lockApiVersion -Optional) 'Lock'
+                if ($current -and (Test-Configuration $current $lock.Body -Exact)) {
+                    $matched = $true
+                    break
+                }
+                Start-Sleep -Seconds 10
+            }
+            if (-not $matched) {
                 throw "戻した後の値を確認できません: $($lock.Id)"
             }
             $results += $row
