@@ -2,7 +2,7 @@
 
 [作業中だけロックを外す](../tools/locks/LOCK_RELEASE.md)のツールを、2つのサブスクリプションで確認します。基盤側が作業中だけロックを外し、正本の手順で移行します。
 
-判定を「未実施」から「OK」「NG」「対象なし」へ変えます。対象なしの場合は理由を残します。`<run>`はテスト用リソースを作ったときのRunIdです。環境は`stg`です。
+判定を「未実施」から「OK」「NG」「対象なし」へ変えます。対象なしの場合は理由を残します。`<run>`はテスト用リソースを作ったときのRunId、`<環境>`は`common.ps1`の`$environment`（このテストでは`stg`）です。
 
 ## テストケース
 
@@ -70,10 +70,10 @@ LE02で`migration_locks.ps1 -Action Remove`を再実行した後に、`precheck.
 
 |確認項目|合格条件|判定|
 |---|---|---|
-|Removeの結果CSV|`migration/generated/locks_remove_stg.csv`のResult列がすべてOK|未実施|
+|Removeの結果CSV|`migration/generated/locks_remove_<環境>.csv`のResult列がすべてOK|未実施|
 |外したロック|`lk-rg`・`lk-kv`・`lk-web`・`lk-nsg`がAzureにない|未実施|
 |対象外のロック|`lk-disk`が残っている|未実施|
-|ロックの記録|`migration/records/stg/locks/<Sub ID>.json`に、4件の種類・メモが作業前の値で1件ずつある|未実施|
+|ロックの記録|`migration/records/<環境>/locks/<Sub ID>.json`に、4件の種類・メモが作業前の値で1件ずつある|未実施|
 |事前確認の結果CSV|両SubのResult列がOK|未実施|
 
 ### L02：ロックを外した状態で複製する
@@ -110,7 +110,7 @@ LE05で`migration_locks.ps1 -Action Restore`を再実行した後に、`migratio
 |---|---|---|
 |戻したロック|`lk-rg`・`lk-kv`・`lk-web`の種類・メモが作業前と同じ|未実施|
 |ロックの記録|`locks/`に`<Sub ID>.json`がなく、`locks/restored/`へ移っている|未実施|
-|Checkの結果CSV|`locks_check_stg.csv`にNGがない|未実施|
+|Checkの結果CSV|`locks_check_<環境>.csv`にNGがない|未実施|
 |step4のfinal_check_results.csv|Result列がすべてOK|未実施|
 
 ### L05：Sub1だけ切り戻す
