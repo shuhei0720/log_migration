@@ -11,7 +11,8 @@ tools/              移行の前後で使う補助ツール。スクリプトと
   targets/          targets.csvの作成
   survey/           移行前の調査と、実行時間の見積り
   locks/            ロックがある場合の対応案・調査・作業中だけ外すツール
-  owner_cleanup/    案3：利用者が既存のログ設定を削除する場合
+  owner_prepare/    案3：利用者が既存のログ設定を削除する前の、基盤側の事前準備
+  owner_cleanup/    案3：利用者へ渡すフォルダ。Cloud Shellで既存のログ設定を削除する
 test-environment/   会社の環境での総合テスト（テスト用リソースの作成と手順）
 tests/              Azureに接続しない自動テスト
 ```
@@ -42,8 +43,8 @@ tests/              Azureに接続しない自動テスト
 |[ロックがある場合の対応案](tools/locks/LOCK_OPTIONS.md)|旧設定にロックが効く場合の対応案（作業中だけ外す案2を採用）と、担当者への連絡文のテンプレート|
 |[ロックと拒否割り当ての調査](tools/locks/LOCKS.md)|targets.csvのサブスクリプションで、移行の作業を止めるロックと拒否割り当てを調べる|
 |[作業中だけロックを外す](tools/locks/LOCK_RELEASE.md)|作業の最初に削除ロック・読み取り専用ロックを記録して外し、最後に同じ設定で付け直す|
-|[利用者が削除する場合の事前準備](tools/owner_cleanup/PREPARE_OWNER_CLEANUP.md)|案3で、適用除外・Automationの除外一覧・保存先（VMがあれば新DCR）を基盤側で作り、利用者の削除後に確認する|
-|[既存のログ設定を削除する（利用者向け）](tools/owner_cleanup/OWNER_CLEANUP.md)|案3で、利用者がロックを外し、Hub宛ての診断設定と旧DCRの関連付けを削除し、ロックを戻す|
+|[利用者が削除する場合の事前準備](tools/owner_prepare/README.md)|案3で、適用除外・Automationの除外一覧・保存先（VMがあれば新DCR）を基盤側で作り、利用者の削除後に確認する|
+|[既存のログ設定を削除する（利用者向け）](tools/owner_cleanup/README.md)|案3で、利用者がロックを外し、Hub宛ての診断設定と旧DCRの関連付けを削除し、ロックを戻す|
 
 ## テスト
 

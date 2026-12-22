@@ -20,12 +20,12 @@ function Assert-OwnerTest {
     }
 }
 
-# 試験用の作業フォルダを作る。common.ps1の写しのparamの直後に、Azure CLIとAzureへの通信を置き換える関数を入れる。
+# 利用者へ渡すのと同じく、ツールだけを置いたフォルダを作る。ツールの写しのparamの直後に、Azure CLIとAzureへの通信を置き換える関数を入れる。
 # 診断設定・関連付け・ロックの作成・削除は応答ファイルへ書き戻し、Azureと同じく後の要求に反映する。
-$root = Join-Path $scratch 'repo'
-$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools/owner_cleanup') -ItemType Directory
-Copy-Item (Join-Path $Repository 'tools/owner_cleanup/owner_cleanup.ps1') (Join-Path $root 'tools/owner_cleanup')
-$common = (Get-Content (Join-Path $Repository 'migration/common.ps1') -Raw) -replace "(?m)^\`$targetWorkspaceId = '[^']*'", "`$targetWorkspaceId = '$law'"
+$source = Get-Content (Join-Path $Repository 'tools/owner_cleanup/owner_cleanup.ps1') -Raw
+$folder = Join-Path $scratch 'owner_cleanup'
+$null = New-Item $folder -ItemType Directory
+$code = $source -replace "(?m)^(\s+WorkspaceId = )'[^']*log-hub-sand-collection-01'", "`$1'$law'"
 $mocks = @'
 
 # 試験用：Azure CLIとAzureへの通信を、ファイルに置いた応答へ置き換える。
@@ -55,7 +55,7 @@ function Invoke-WebRequest {
     $notFound = { $response.StatusCode = 404; $response.Content = '{"error":{"code":"ResourceNotFound"}}' }
     $changed = $false
     if ($path -match '^/subscriptions/([^/]+)$') {
-        $response.Content = ConvertTo-Json @{ state = $fixture.States[$Matches[1]] ?? 'Enabled' } -Compress
+        $response.Content = ConvertTo-Json @{ state = $fixture.States[$Matches[1]] ?? 'Enabled'; displayName = $(if ($fixture.Names) { $fixture.Names[$Matches[1]] }) ?? 'sub-app-dev-01' } -Compress
     }
     elseif ($path -match '^/subscriptions/([^/]+)/resources$') {
         $resources = @($fixture.Resources | Where-Object { $_.id -like "/subscriptions/$($Matches[1])/*" })
@@ -65,12 +65,14 @@ function Invoke-WebRequest {
         }
         $response.Content = ConvertTo-Json @{ value = $resources } -Depth 10 -Compress
     }
-    elseif ($path -match '^/subscriptions/([^/]+)/providers/Microsoft\.Authorization/policyExemptions/log-migration-dev-') {
+    elseif ($path -match '^/subscriptions/([^/]+)/providers/Microsoft\.Authorization/policyExemptions/log-migration-(dev|stg|prod)-') {
+        # 基盤側の事前準備で作る適用除外。devの分だけを作った状態にする。
         if ($Matches[1] -in $fixture.ForbiddenSubscriptions) {
             $response.StatusCode = 403
             $response.Content = '{"error":{"code":"AuthorizationFailed"}}'
         }
-        elseif ($Matches[1] -notin $fixture.ExemptionSubscriptions) { & $notFound } else { $response.Content = '{"properties":{}}' }
+        elseif ($Matches[1] -notin $fixture.ExemptionSubscriptions -or $Matches[2] -ne 'dev') { & $notFound }
+        else { $response.Content = '{"properties":{}}' }
     }
     elseif ($path -match '/providers/Microsoft\.Insights/(diagnosticSettings|dataCollectionRuleAssociations)$') {
         $items = @($fixture.Settings.Values | Where-Object { $_.id.StartsWith("$path/") } | Sort-Object { $_.id })
@@ -143,11 +145,12 @@ function Invoke-WebRequest {
     [pscustomobject]$response
 }
 '@
-$common = $common.Replace('param([switch]$SkipCsv)', "param([switch]`$SkipCsv)`n$mocks")
-[IO.File]::WriteAllText((Join-Path $root 'migration/common.ps1'), $common, [Text.UTF8Encoding]::new($true))
-$tool = Join-Path $root 'tools/owner_cleanup/owner_cleanup.ps1'
+$paramEnd = $code.IndexOf("`n)`n") + 3
+$code = $code.Substring(0, $paramEnd) + $mocks + $code.Substring($paramEnd)
+$tool = Join-Path $folder 'owner_cleanup.ps1'
+[IO.File]::WriteAllText($tool, $code, [Text.UTF8Encoding]::new($true))
 $output = Join-Path $scratch 'generated'
-$recordDirectory = Join-Path $root 'migration/records/dev/owner'
+$recordDirectory = Join-Path $folder 'records'
 $env:OWNER_FIXTURE = Join-Path $scratch 'fixture.json'
 $env:OWNER_REQUESTS = Join-Path $scratch 'requests'
 $env:OWNER_RECORD_DIRECTORY = $recordDirectory
@@ -203,7 +206,7 @@ function New-Lock {
     @{ id = $Id; name = $Id.Split('/')[-1]; type = 'Microsoft.Authorization/locks'; properties = @{ level = $Level } + $Extra }
 }
 function Reset-OwnerFixture {
-    Remove-Item (Join-Path $root 'migration/records') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item $recordDirectory -Recurse -Force -ErrorAction SilentlyContinue
     $settings = @{}
     foreach ($item in @(
         (New-Setting $old.Nsg1 $toHub), (New-Setting $old.Blob $toHub), (New-Setting $keep.Nsg1 $toOther), (New-Setting $keep.Nsg2 $toOther),
@@ -263,7 +266,7 @@ function Invoke-Owner {
     param([string]$Action, [string[]]$SubscriptionIds = @($subA, $subB, $subC))
     $script:failed = $false
     $script:errorMessage = ''
-    $csv = Join-Path $output "owner_cleanup_$($Action.ToLowerInvariant())_dev.csv"
+    $csv = Join-Path $output "$($Action.ToLowerInvariant()).csv"
     Remove-Item $csv -ErrorAction SilentlyContinue
     try { $null = & $tool -Action $Action -SubscriptionIds $SubscriptionIds -OutputDirectory $output *> (Join-Path $scratch "$Action.log") }
     catch { $script:failed = $true; $script:errorMessage = $_.Exception.Message }
@@ -288,6 +291,45 @@ function Get-OldIds {
 }
 
 try {
+    # ---
+    # 単独で動くこと：ほかのファイルを読み込まず、移行スクリプトと同じ関数・設定値を持つ。出力先を省略すると、ツールのフォルダへ出す。
+    # ---
+    $scenario = '単独で動く'
+    $scenarioCount++
+    $toolAst = [Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$null)
+    $commonPath = Join-Path $Repository 'migration/common.ps1'
+    $commonAst = [Management.Automation.Language.Parser]::ParseFile($commonPath, [ref]$null, [ref]$null)
+    $dotSourced = @($toolAst.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.InvocationOperator -eq 'Dot' }, $true))
+    Assert-OwnerTest ($dotSourced.Count -eq 0 -and $source -notmatch '\.\./') 'ほかのファイルを読み込んでいます。'
+    $toolFunctions = @($toolAst.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $false))
+    Assert-OwnerTest (($toolFunctions.Name -join ',') -eq 'Invoke-ArmRequest,Test-Configuration,Get-WritableBody') "関数が想定と違います: $($toolFunctions.Name -join ',')"
+    foreach ($function in $toolFunctions) {
+        $original = $commonAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $function.Name }, $false)
+        Assert-OwnerTest ($original -and $original.Extent.Text -ceq $function.Extent.Text) "移行スクリプトと関数が違います: $($function.Name)"
+    }
+    # 環境ごとの旧DCR・割り当てと、移行スクリプトで指定中の環境の移行元が、移行スクリプトと同じか確かめる。
+    $read = {
+        param($Path, [string[]]$Names)
+        $ast = [Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
+        $assigned = @{}
+        foreach ($name in $Names) {
+            $statement = $ast.Find({ param($node) $node -is [Management.Automation.Language.AssignmentStatementAst] -and "$($node.Left)" -eq "`$$name" }.GetNewClosure(), $false)
+            $assigned[$name] = Invoke-Expression $statement.Right.Extent.Text
+        }
+        $assigned
+    }
+    $canonical = & $read $commonPath @('targetWorkspaceId', 'environment', 'environmentSettings')
+    $embedded = (& $read (Join-Path $Repository 'tools/owner_cleanup/owner_cleanup.ps1') @('environmentSettings')).environmentSettings
+    Assert-OwnerTest ($embedded[$canonical.environment].WorkspaceId -eq $canonical.targetWorkspaceId) '移行元が移行スクリプトと違います。'
+    foreach ($name in @('prod', 'stg', 'dev')) {
+        foreach ($key in @('HubSubscriptionId', 'ResourceGroup', 'DcrNames', 'Assignments')) {
+            Assert-OwnerTest ((@($embedded[$name].$key) -join ',') -ceq (@($canonical.environmentSettings[$name].$key) -join ',')) "設定値が移行スクリプトと違います: $name $key"
+        }
+    }
+    Reset-OwnerFixture
+    try { $null = & $tool -Action Check -SubscriptionIds $subA *> (Join-Path $scratch 'default-output.log') } catch { }
+    Assert-OwnerTest (Test-Path (Join-Path $folder 'results/check.csv')) '出力先を省略したとき、ツールのフォルダへ出していません。'
+
     # ---
     # 確認：旧設定（旧LAW宛ての診断設定、旧DCRの関連付け）だけをNGにし、他の送信先・DCRの設定は数えない。Azureへは読み取りだけ。
     # ---
@@ -380,6 +422,14 @@ try {
     Assert-OwnerTest (-not $failed -and $rows[0].Result -eq 'OK') '戻した後の確認がOKになりません。'
     Invoke-Owner 'Restore' $subA
     Assert-OwnerTest ($failed -and $rows[0].Detail -match '記録がありません') '記録がないのに戻しています。'
+    # 戻す前に適用除外が消えても、記録の環境で戻せる。
+    Reset-OwnerFixture
+    Invoke-Owner 'Remove' $subA
+    $fixture.ExemptionSubscriptions = @()
+    Save-Fixture
+    Invoke-Owner 'Restore' $subA
+    Read-Fixture
+    Assert-OwnerTest (-not $failed -and $fixture.Locks.ContainsKey($lock.Vm) -and $fixture.Locks.ContainsKey($lock.Group)) "適用除外が消えた後に戻せません: $errorMessage"
 
     # ---
     # 途中停止：1件目のロックを外した直後に止まっても、再実行で残りを外し、最初に記録した定義で戻せる。
@@ -432,6 +482,25 @@ try {
     Save-Fixture
     Invoke-Owner 'Remove' $subA
     Assert-OwnerTest ($failed -and $rows[0].Detail -match '種類を確認できない' -and (Get-Writes).Count -eq 0 -and -not (Get-Record)) '種類を確認できないロックで止めていません。'
+    # サブスクリプション名の環境名で環境を決める。sandはdevとして扱う。環境名がない・2つある場合は止める。
+    Reset-OwnerFixture
+    $fixture.Names = @{ $subA = 'SANDBOX-app-01' }
+    Save-Fixture
+    Invoke-Owner 'Check' $subA
+    Assert-OwnerTest (@($rows | Where-Object Result -eq 'NG').Count -eq $old.Count -and $rows[0].Detail -match '旧設定が残っている') 'sandの名前をdevとして扱っていません。'
+    foreach ($name in @('sub-app-01', 'sub-app-stg-dev-01')) {
+        $fixture.Names = @{ $subA = $name }
+        Save-Fixture
+        foreach ($action in @('Check', 'Remove', 'Delete')) {
+            Invoke-Owner $action $subA
+            Assert-OwnerTest ($failed -and $rows[0].Detail -match '環境（prod・stg・dev）を判断できません' -and (Get-Writes).Count -eq 0) "名前（$name）から環境を決められないのに$action を止めていません。"
+        }
+    }
+    # 名前がstgなら、stgの適用除外を確かめる。devの分しかないため止める。
+    $fixture.Names = @{ $subA = 'sub-app-stg-01' }
+    Save-Fixture
+    Invoke-Owner 'Remove' $subA
+    Assert-OwnerTest ($failed -and $rows[0].Detail -match 'log-migration-stg-' -and (Get-Writes).Count -eq 0) 'stgの適用除外を確かめていません。'
     Reset-OwnerFixture
     $fixture.ForbiddenSubscriptions = @($subA)
     Save-Fixture
@@ -455,5 +524,5 @@ try {
     "PASS: $scenarioCount シナリオ、$checks 判定。Azureへの通信は0件。"
 }
 finally {
-    Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not $env:OWNER_KEEP) { Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue }
 }
