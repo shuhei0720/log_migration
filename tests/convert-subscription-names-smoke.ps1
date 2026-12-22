@@ -54,19 +54,27 @@ function az {
 }
 
 try {
-    # 本番のWebアプリなしに2件、Webアプリありは見出しだけ。開発のCSVは読まないことも確かめる。
+    # 先頭がtargetのCSVは、環境に関係なくすべて変換する。本番のWebアプリなしに2件、Webアプリありは見出しだけ、手で分けた開発の-lockと、targetで始まる別名のCSVに1件ずつ。
+    # 同じフォルダにある、ほかのツールの結果CSVは読まないことも確かめる。
     $prodRows = @(
         [pscustomobject][ordered]@{ SubscriptionName = $ids[0]; ResourceGroup = 'rg-pay-prod-monitor-01'; StorageAccount = 'stpayprodarchjpe01'; WorkspaceName = 'log-pay-prod-archive-01'; LogDestination = 'Storage'; VmLogDestination = 'Log' }
         [pscustomobject][ordered]@{ SubscriptionName = $ids[1]; ResourceGroup = 'rg-<サービス略称>-prod-monitor-01'; StorageAccount = 'st<サービス略称>prodarchjpe01'; WorkspaceName = 'log-<サービス略称>-prod-archive-01'; LogDestination = 'Storage'; VmLogDestination = 'Log' }
     )
     $prodRows | Export-Csv (Join-Path $scratch 'targets-prod.csv') -Encoding utf8BOM
     $columns -join ',' | Set-Content (Join-Path $scratch 'targets-prod-appservice.csv') -Encoding utf8BOM
-    'previous-dev' | Set-Content (Join-Path $scratch 'targets-dev.csv')
-    $inputHashes = @('targets-prod.csv', 'targets-prod-appservice.csv', 'targets-dev.csv') | ForEach-Object { (Get-FileHash (Join-Path $scratch $_)).Hash }
+    $lockRows = @([pscustomobject][ordered]@{ SubscriptionName = $ids[2]; ResourceGroup = 'rg-cat-prod-monitor-01'; StorageAccount = 'stcatprodarchjpe01'; WorkspaceName = 'log-cat-prod-archive-01'; LogDestination = 'Log'; VmLogDestination = 'Log' })
+    $lockRows | Export-Csv (Join-Path $scratch 'targets-dev-lock.csv') -Encoding utf8BOM
+    $prodRows[1] | Export-Csv (Join-Path $scratch 'target_manual.csv') -Encoding utf8BOM
+    'not-target' | Set-Content (Join-Path $scratch 'locks_dev.csv')
+    [pscustomobject]@{ SubscriptionName = 'orders-prod'; WebApps = 1 } | Export-Csv (Join-Path $scratch 'estimate-appservice-dev.csv') -Encoding utf8BOM
+    $inputNames = @('targets-prod.csv', 'targets-prod-appservice.csv', 'targets-dev-lock.csv', 'target_manual.csv', 'locks_dev.csv', 'estimate-appservice-dev.csv')
+    $inputHashes = $inputNames | ForEach-Object { (Get-FileHash (Join-Path $scratch $_)).Hash }
 
-    & $Converter -Environment PROD -Directory $scratch *> (Join-Path $scratch 'normal.log')
+    & $Converter -Directory $scratch *> (Join-Path $scratch 'normal.log')
     $outputPath = Join-Path $scratch 'targets-prod-names.csv'
     $appServicePath = Join-Path $scratch 'targets-prod-appservice-names.csv'
+    $lockPath = Join-Path $scratch 'targets-dev-lock-names.csv'
+    $manualPath = Join-Path $scratch 'target_manual-names.csv'
     $output = @(Import-Csv $outputPath)
     Assert-NameTest ($output.Count -eq 2) '行数が元のCSVと違います。'
     Assert-NameTest (($output[0].PSObject.Properties.Name -join ',') -ceq ($columns -join ',')) '列が元のCSVと違います。'
@@ -82,12 +90,16 @@ try {
         Assert-NameTest ($matched.Count -eq 1 -and $matched[0].id -eq $ids[$index]) '名前から元のサブスクリプションを引けません。'
     }
     Assert-NameTest (@(Import-Csv $appServicePath).Count -eq 0 -and (Get-Content $appServicePath -TotalCount 1) -ceq ($columns -join ',')) '0件のCSVが見出しだけになっていません。'
-    foreach ($path in @($outputPath, $appServicePath)) {
+    $lockOutput = @(Import-Csv $lockPath)
+    Assert-NameTest ($lockOutput.Count -eq 1 -and $lockOutput[0].SubscriptionName -ceq 'catalog-prod' -and $lockOutput[0].WorkspaceName -ceq 'log-cat-prod-archive-01') '別の環境の手で分けたCSV（-lock）を名前に置き換えていません。'
+    $manualOutput = @(Import-Csv $manualPath)
+    Assert-NameTest ($manualOutput.Count -eq 1 -and $manualOutput[0].SubscriptionName -ceq 'orders-prod') 'targetで始まる別名のCSVを名前に置き換えていません。'
+    foreach ($path in @($outputPath, $appServicePath, $lockPath, $manualPath)) {
         Assert-NameTest ((([IO.File]::ReadAllBytes($path))[0..2] -join ',') -eq '239,187,191') 'CSVがUTF-8 BOM付きではありません。'
     }
-    $afterHashes = @('targets-prod.csv', 'targets-prod-appservice.csv', 'targets-dev.csv') | ForEach-Object { (Get-FileHash (Join-Path $scratch $_)).Hash }
-    Assert-NameTest (($afterHashes -join ',') -ceq ($inputHashes -join ',')) '元のCSVかほかの環境のCSVを書き換えています。'
-    Assert-NameTest (-not (Test-Path (Join-Path $scratch 'targets-dev-names.csv'))) 'ほかの環境のCSVを書き出しています。'
+    $afterHashes = $inputNames | ForEach-Object { (Get-FileHash (Join-Path $scratch $_)).Hash }
+    Assert-NameTest (($afterHashes -join ',') -ceq ($inputHashes -join ',')) '元のCSVか、ほかのツールのCSVを書き換えています。'
+    Assert-NameTest (@(Get-ChildItem $scratch -Filter *-names.csv).Count -eq 4) 'targetで始まらないCSVを書き出しています。'
     Assert-NameTest ((Get-Content (Join-Path $scratch 'normal.log') -Raw) -notmatch '複数あります') '重複のない名前を警告しています。'
 
     # 一覧にないIDがあれば止め、前回の出力を上書きしない。
@@ -96,7 +108,7 @@ try {
     $prodRows | Export-Csv (Join-Path $scratch 'targets-prod.csv') -Encoding utf8BOM
     $before = Get-FolderHash $scratch
     $failed = $false
-    try { & $Converter -Environment prod -Directory $scratch *> (Join-Path $scratch 'missing.log') }
+    try { & $Converter -Directory $scratch *> (Join-Path $scratch 'missing.log') }
     catch { $failed = $_.Exception.Message -match [regex]::Escape($ids[3]) }
     Assert-NameTest $failed '一覧にないIDを止めていないか、IDをメッセージに出していません。'
     Assert-NameTest ((Get-FolderHash $scratch) -ceq $before) '止めたのにCSVを書き出しています。'
@@ -105,44 +117,54 @@ try {
     $scenario = '名前の重複'
     $prodRows[1].SubscriptionName = $ids[1]
     $prodRows | Export-Csv (Join-Path $scratch 'targets-prod.csv') -Encoding utf8BOM
-    Remove-Item $outputPath, $appServicePath
+    Remove-Item $outputPath, $appServicePath, $lockPath, $manualPath
     $global:NameConverterFixture.Accounts += @{ id = $ids[3]; name = 'ORDERS-PROD'; tenantId = 't2' }
-    & $Converter -Environment prod -Directory $scratch *> (Join-Path $scratch 'duplicate.log')
+    & $Converter -Directory $scratch *> (Join-Path $scratch 'duplicate.log')
     $log = Get-Content (Join-Path $scratch 'duplicate.log') -Raw
-    Assert-NameTest ([regex]::Matches($log, '複数あります').Count -eq 1 -and $log -match [regex]::Escape($ids[1])) '重複した名前だけを警告していません。'
+    Assert-NameTest ([regex]::Matches($log, '複数あります').Count -eq 2 -and $log -match [regex]::Escape($ids[1]) -and $log -notmatch [regex]::Escape($ids[0])) '重複した名前だけを、出てくるCSVごとに警告していません。'
     Assert-NameTest ((@(Import-Csv $outputPath).SubscriptionName -join ',') -ceq '決済-本番 "共有" 😀,orders-prod') '重複があるときの出力が違います。'
+    # 前回書き出した-names.csvは、変換の対象にしない。もう一度実行しても止まらない。
+    & $Converter -Directory $scratch *> (Join-Path $scratch 'rerun.log')
+    Assert-NameTest (@(Get-ChildItem $scratch -Filter *-names-names.csv).Count -eq 0) '書き出した-names.csvをもう一度変換しています。'
 
-    # CSVがなければ、一覧を読まず何も書き出さない。
-    $scenario = 'CSVなし'
+    # SubscriptionName列がないCSVが1つでもあれば、一覧を読まず何も書き出さない。
+    $scenario = 'SubscriptionName列なし'
+    'ResourceGroup,StorageAccount' | Set-Content (Join-Path $scratch 'targets-prod-memo.csv')
     $before = Get-FolderHash $scratch
     $callStart = $global:NameConverterFixture.Calls
     $failed = $false
-    try { & $Converter -Environment stg -Directory $scratch *> (Join-Path $scratch 'nofile.log') }
+    try { & $Converter -Directory $scratch *> (Join-Path $scratch 'nocolumn.log') }
+    catch { $failed = $_.Exception.Message -match 'targets-prod-memo\.csv' }
+    Assert-NameTest $failed 'SubscriptionName列がないCSVで止めていないか、ファイル名を出していません。'
+    Assert-NameTest ($global:NameConverterFixture.Calls -eq $callStart) '列がないのに一覧を読んでいます。'
+    Assert-NameTest ((Get-FolderHash $scratch) -ceq $before) '列がないのにCSVを書き出しています。'
+    Remove-Item (Join-Path $scratch 'targets-prod-memo.csv')
+
+    # targetで始まるCSVがなければ、一覧を読まず何も書き出さない。ほかのツールのCSVと、作ったCSVだけのフォルダで確かめる。
+    $scenario = 'CSVなし'
+    $emptyFolder = Join-Path $scratch 'empty'
+    $null = New-Item $emptyFolder -ItemType Directory
+    Copy-Item (Join-Path $scratch 'locks_dev.csv'), $outputPath $emptyFolder
+    $before = Get-FolderHash $emptyFolder
+    $callStart = $global:NameConverterFixture.Calls
+    $failed = $false
+    try { & $Converter -Directory $emptyFolder *> (Join-Path $scratch 'nofile.log') }
     catch { $failed = $true }
     Assert-NameTest $failed 'CSVがないのに止めていません。'
     Assert-NameTest ($global:NameConverterFixture.Calls -eq $callStart) 'CSVがないのに一覧を読んでいます。'
-    Assert-NameTest ((Get-FolderHash $scratch) -ceq $before) 'CSVがないのに書き出しています。'
+    Assert-NameTest ((Get-FolderHash $emptyFolder) -ceq $before) 'CSVがないのに書き出しています。'
+    $before = Get-FolderHash $scratch
 
     # 一覧の取得に失敗したら止め、前回の出力を上書きしない。
     $scenario = '一覧取得失敗'
     $global:NameConverterFixture.Fail = $true
     $failed = $false
-    try { & $Converter -Environment prod -Directory $scratch *> (Join-Path $scratch 'failure.log') }
+    try { & $Converter -Directory $scratch *> (Join-Path $scratch 'failure.log') }
     catch { $failed = $true }
     $global:NameConverterFixture.Fail = $false
     Assert-NameTest $failed '一覧の取得失敗を成功として扱っています。'
     Assert-NameTest ((Get-FolderHash $scratch) -ceq $before) '取得失敗時にCSVを書き出しています。'
 
-    # 無効な環境名と空の指定は、一覧を読まずに拒否する。
-    $scenario = '引数の拒否'
-    foreach ($invalidEnvironment in @('all', $null)) {
-        $callStart = $global:NameConverterFixture.Calls
-        $failed = $false
-        try { & $Converter -Environment $invalidEnvironment -Directory $scratch *> (Join-Path $scratch 'invalid.log') }
-        catch { $failed = $true }
-        Assert-NameTest $failed '無効または空の環境指定を受け入れています。'
-        Assert-NameTest ($global:NameConverterFixture.Calls -eq $callStart) '引数のエラーでも一覧を読んでいます。'
-    }
     Assert-NameTest ($global:NameConverterFixture.AsciiCalls -eq $global:NameConverterFixture.Calls) 'JSONをASCII文字で受け取るquery・tsv指定がないCLI要求があります。'
     "PASS: $scenarioCount シナリオ、$checks 判定。Azureへの通信は0件。"
 }

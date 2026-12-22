@@ -1,27 +1,34 @@
 #Requires -Version 7.0
 param(
-    [Parameter(Mandatory)][ValidateSet('dev', 'stg', 'prod')][string]$Environment,
     [string]$Directory = (Join-Path $PSScriptRoot '../../migration/generated')
 )
 
 # ---
-# 準備：create_targets.ps1が作った環境のCSV2つ（Webアプリなし・あり）を対象にする。
+# 準備：フォルダにある、名前の先頭がtargetのCSVを、環境に関係なくすべて対象にする。
+# create_targets.ps1が作ったCSVに加え、手で分けたCSV（targets-dev-lock.csvなど）も含む。
+# ほかのツールの結果CSV（locks_*.csvなど）は、同じフォルダにあっても読まない。
 # 名前に置き換えたCSVは、元の名前に-namesを付けて同じフォルダへ書き出す。元のCSVは変更しない。
+# 書き出した-names.csvは、次に実行したときに読まない。
 # ---
 $ErrorActionPreference = 'Stop'
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $env:PYTHONIOENCODING = 'utf-8'
-$Environment = $Environment.ToLowerInvariant()
-$fileNames = @("targets-$Environment.csv", "targets-$Environment-appservice.csv")
+$fileNames = @(Get-ChildItem $Directory -File -Filter '*.csv' -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -match '^target.*\.csv$' -and $_.Name -notmatch '-names\.csv$'
+    } | Sort-Object Name | ForEach-Object Name)
 
 # ---
-# 1. 2つのCSVを読み込む。どちらかがなければ、何も書き出さずに止める。
+# 1. 対象のCSVをすべて読み込む。1つもない場合、またはSubscriptionName列がないCSVがある場合は、何も書き出さずに止める。
 # ---
+if (-not $fileNames.Count) {
+    throw "CSVがありません。先にcreate_targets.ps1を実行してください: $(Join-Path $Directory 'target*.csv')"
+}
 $csvRows = [ordered]@{}
 foreach ($fileName in $fileNames) {
     $path = Join-Path $Directory $fileName
-    if (-not (Test-Path $path -PathType Leaf)) {
-        throw "CSVがありません。先にcreate_targets.ps1を実行してください: $path"
+    $header = Get-Content $path -TotalCount 1 -Encoding UTF8
+    if ('SubscriptionName' -notin @(([string]$header).Split(',') | ForEach-Object { $_.Trim().Trim('"') })) {
+        throw "SubscriptionName列がありません。移行用CSVの見出しを確認してください: $path"
     }
     $csvRows[$fileName] = @(Import-Csv $path -Encoding UTF8)
 }
@@ -53,7 +60,7 @@ foreach ($fileName in $fileNames) {
 }
 
 # ---
-# 3. すべて置き換えられたら、-names付きのCSVを書き出す。列と、ほかの列の値は元のCSVのまま残す。
+# 3. すべてのCSVを置き換えられたら、-names付きのCSVを書き出す。列と、ほかの列の値は元のCSVのまま残す。
 # ---
 foreach ($fileName in $fileNames) {
     $path = Join-Path $Directory ($fileName -replace '\.csv$', '-names.csv')
@@ -64,5 +71,5 @@ foreach ($fileName in $fileNames) {
         # 0件なら、元のCSVの見出しだけを書き出す。
         Get-Content (Join-Path $Directory $fileName) -TotalCount 1 -Encoding UTF8 | Set-Content $path -Encoding utf8BOM
     }
-    Write-Host "$Environment : $($csvRows[$fileName].Count)件 -> $path"
+    Write-Host "$fileName : $($csvRows[$fileName].Count)件 -> $path"
 }

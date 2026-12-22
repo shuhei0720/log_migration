@@ -54,18 +54,22 @@ Copy-Item .\migration\generated\targets-prod.csv .\migration\targets.csv
 
 ## サブスクリプション名のCSVを作る
 
-[convert_subscription_names.ps1](convert_subscription_names.ps1)は、`migration/generated/`の環境のCSV2つを読み、`SubscriptionName`列のIDをサブスクリプション名に置き換えたCSVを作ります。名前は、移行スクリプトと同じく`az login`で取得済みの一覧（`az account list --all`）から引きます。元のCSVとほかの列は変更しません。
+[convert_subscription_names.ps1](convert_subscription_names.ps1)は、`migration/generated/`にある、名前の先頭が`target`のCSVを環境に関係なくすべて読み、`SubscriptionName`列のIDをサブスクリプション名に置き換えたCSVを作ります。create_targets.ps1が作ったCSVに加え、手で分けたCSV（`targets-dev-lock.csv`など）も対象です。名前は、移行スクリプトと同じく`az login`で取得済みの一覧（`az account list --all`）から引きます。元のCSVとほかの列は変更しません。
 
 ```powershell
-pwsh.exe -NoProfile -File .\tools\targets\convert_subscription_names.ps1 -Environment dev
+pwsh.exe -NoProfile -File .\tools\targets\convert_subscription_names.ps1
 ```
 
 |読み取るCSV|作るCSV|
 |---|---|
-|`targets-<環境>.csv`|`targets-<環境>-names.csv`|
-|`targets-<環境>-appservice.csv`|`targets-<環境>-appservice-names.csv`|
+|`targets-dev.csv`|`targets-dev-names.csv`|
+|`targets-prod-appservice.csv`|`targets-prod-appservice-names.csv`|
+|`targets-dev-lock.csv`など、先頭が`target`のCSV|元の名前に`-names`を付けたCSV|
 
-- CSVがない、または一覧にないIDがある場合は、何も書き出さずに停止します。対象のテナントへ`az login`し直してください。ログイン後に作成・名前変更したサブスクリプションも、ログインし直すと反映されます。
+`-names.csv`で終わるCSVは、作ったCSVのため読みません。先頭が`target`でないCSV（`locks_dev.csv`など、ほかのツールの結果）も読みません。
+
+- 対象のCSVが1つもない、または`SubscriptionName`列がないCSVがある場合は、何も書き出さずに停止します。
+- 一覧にないIDがある場合も、何も書き出さずに停止します。対象のテナントへ`az login`し直してください。ログイン後に作成・名前変更したサブスクリプションも、ログインし直すと反映されます。
 - 同じ名前のサブスクリプションが複数ある場合は警告します。移行スクリプトは名前から1つに決められないため、その名前のCSVは`targets.csv`に使えません。IDのCSVを使ってください。
 
 ## 移行先へ設定する値
