@@ -73,7 +73,17 @@ function Invoke-WebRequest {
         elseif ($Matches[1] -notin $fixture.ExemptionSubscriptions) { & $notFound } else { $response.Content = '{"properties":{}}' }
     }
     elseif ($path -match '/providers/Microsoft\.Insights/(diagnosticSettings|dataCollectionRuleAssociations)$') {
-        $response.Content = ConvertTo-Json @{ value = @($fixture.Settings.Values | Where-Object { $_.id.StartsWith("$path/") }) } -Depth 10 -Compress
+        $items = @($fixture.Settings.Values | Where-Object { $_.id.StartsWith("$path/") } | Sort-Object { $_.id })
+        $list = @{ value = $items }
+        # 続きのページの試験：PagedListsの一覧は1件ずつ返し、続きをnextLinkで示す。
+        if ($path -in $fixture.PagedLists) {
+            $index = if ($Uri -match '[?&]page=(\d+)') { [int]$Matches[1] } else { 0 }
+            $list.value = @($items | Select-Object -Skip $index -First 1)
+            if ($index + 1 -lt $items.Count) {
+                $list.nextLink = "https://management.azure.com$($path)?api-version=2022-06-01&page=$($index + 1)"
+            }
+        }
+        $response.Content = ConvertTo-Json $list -Depth 10 -Compress
     }
     elseif ($path -match '/providers/Microsoft\.Insights/(diagnosticSettings|dataCollectionRuleAssociations)/[^/]+$' -or
         $path -match '/providers/Microsoft\.Authorization/locks/[^/]+$') {
@@ -228,6 +238,8 @@ function Reset-OwnerFixture {
             $lock.Subscription = New-Lock $lock.Subscription
         }
         MissingScopes = @()
+        # VMの関連付け（3件）の一覧は、1件ずつ3ページに分けて返す。
+        PagedLists = @("$($id.vm)$assoc")
         Lag = 0
         Stale = @{}
     }

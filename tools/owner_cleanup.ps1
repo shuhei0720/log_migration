@@ -110,7 +110,13 @@ foreach ($subscriptionId in $SubscriptionIds) {
                     $script:accessToken = $using:accessToken
                     $script:tokenSubscription = $subscriptionId
                     $version = if ($_.Kind -eq 'Diagnostic') { '2021-05-01-preview' } else { '2022-06-01' }
-                    $result.Settings = @((Invoke-ArmRequest -ResourceId "$($_.Id)$($_.Path)" -ApiVersion $version).value)
+                    # 一覧が複数ページに分かれる場合は、続き（nextLink）も読む。
+                    $page = "https://management.azure.com$($_.Id)$($_.Path)?api-version=$version"
+                    while ($page) {
+                        $response = Invoke-ArmRequest -ResourceId $page
+                        $result.Settings += @($response.value)
+                        $page = $response.nextLink
+                    }
                 }
                 catch {
                     if (($_.Exception.Message + $_.ErrorDetails.Message) -notmatch 'ResourceTypeNotSupported') {
