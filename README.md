@@ -13,6 +13,8 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 |[独自の診断設定の調査](tools/CUSTOM_DIAGNOSTICS.md)|1つのサブスクリプションで、移行対象のリソースにある独自の診断設定の割合と送り先の種類を調べる|
 |[ロックと拒否割り当ての調査](tools/LOCKS.md)|targets.csvのサブスクリプションで、移行の作業を止めるロックと拒否割り当てを調べる|
 |[作業中だけロックを外す](tools/LOCK_RELEASE.md)|作業の最初に削除ロック・読み取り専用ロックを記録して外し、最後に同じ設定で付け直す|
+|[利用者が削除する場合の事前準備](tools/PREPARE_OWNER_CLEANUP.md)|案3で、適用除外・Automationの除外一覧・保存先（VMがあれば新DCR）を基盤側で作り、利用者の削除後に確認する|
+|[既存のログ設定を削除する（利用者向け）](tools/OWNER_CLEANUP.md)|案3で、利用者がロックを外し、Hub宛ての診断設定と旧DCRの関連付けを削除し、ロックを戻す|
 |[実行時間の見積り](tools/ESTIMATE.md)|管理グループ配下の件数を読み取り、移行スクリプトの実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り](tools/ESTIMATE_APPSERVICE.md)|サブスクリプションをApp Serviceのあり・なしに分けて件数を数え、実行時間を見積もる|
 |[App Serviceのあり・なし別の見積り結果](tools/ESTIMATE_APPSERVICE_RESULT.md)|dev・stg・prodをWebアプリのあり・なしに分けて求めた移行スクリプトの実行時間|
