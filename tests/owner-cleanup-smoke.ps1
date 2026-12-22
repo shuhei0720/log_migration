@@ -421,8 +421,13 @@ try {
     Save-Fixture
     Invoke-Owner 'Check' $subA
     Assert-OwnerTest (-not $failed -and $rows[0].Result -eq 'OK') '戻した後の確認がOKになりません。'
+    # 戻し終えた後にもう一度Restoreしても、NGにせず、Azureへ書き込まない。戻した記録もない場合はNGにする。
+    Save-Fixture
     Invoke-Owner 'Restore' $subA
-    Assert-OwnerTest ($failed -and $rows[0].Detail -match '記録がありません') '記録がないのに戻しています。'
+    Assert-OwnerTest (-not $failed -and $rows[0].Detail -match '戻し済み' -and (Get-Writes).Count -eq 0) '戻し終えた後のRestoreが、NGになるか、書き込んでいます。'
+    Remove-Item $recordDirectory -Recurse -Force
+    Invoke-Owner 'Restore' $subA
+    Assert-OwnerTest ($failed -and $rows[0].Detail -match '記録がありません' -and (Get-Writes).Count -eq 0) '記録がないのに戻しています。'
     # 戻す前に適用除外が消えても、記録の環境で戻せる。
     Reset-OwnerFixture
     Invoke-Owner 'Remove' $subA

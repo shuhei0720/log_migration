@@ -447,6 +447,11 @@ foreach ($subscriptionId in $SubscriptionIds) {
         # ---
         if ($Action -eq 'Restore') {
             if (-not $record) {
+                # 前回のRestoreで戻し終えたサブスクリプションは、もう一度指定されてもNGにしない。
+                if (@(Get-ChildItem (Join-Path $recordDirectory 'restored') -Filter "$subscriptionId-*.json" -ErrorAction SilentlyContinue).Count) {
+                    $results += [pscustomobject]@{ SubscriptionId = $subscriptionId; Id = ''; Kind = 'Lock'; Result = 'OK'; Detail = '戻し済み。記録はrecords/restored/にある' }
+                    continue
+                }
                 throw "記録がありません。ダウンロードしたowner_cleanup_records.zipを、このファイルと同じ場所へアップロードしてから実行してください: $path"
             }
             $environment = $record.Context.Environment
