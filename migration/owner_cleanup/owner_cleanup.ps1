@@ -447,7 +447,7 @@ foreach ($subscriptionId in $SubscriptionIds) {
         # ---
         if ($Action -eq 'Restore') {
             if (-not $record) {
-                throw "記録がありません。Removeを実行したCloud Shellの同じフォルダで実行してください: $path"
+                throw "記録がありません。ダウンロードしたowner_cleanup_records.zipを、このファイルと同じ場所へアップロードしてから実行してください: $path"
             }
             $environment = $record.Context.Environment
         }
