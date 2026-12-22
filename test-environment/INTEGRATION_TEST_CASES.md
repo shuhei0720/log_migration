@@ -1,16 +1,16 @@
 # テストケース
 
-[実行手順](INTEGRATION_TEST.md)の順に進め、判定を「未実施」から「OK」「NG」「対象なし」へ変えます。対象なしの場合は理由を残します。Planで選ばなかった種類に関する確認は「対象なし」とし、理由に「作成しない種類」と残します。recordsは、使用中のrb1／n01内の`records/<環境>/<Sub ID>.json`です。
+[実行手順](INTEGRATION_TEST.md)の順に進め、判定を「未実施」から「OK」「NG」「対象なし」へ変える。対象なしの場合は理由を残す。Planで選ばなかった種類に関する確認は「対象なし」とし、理由に「作成しない種類」と残す。recordsは、使用中のrb1／n01内の`records/<環境>/<Sub ID>.json`である。
 
-診断設定名は`setByAzurePlatformTeam`と表記します。common.ps1の`$newDiagnosticSettingName`を変更した場合は、その名前に読み替えます。`<run>`は手順の`$run`です。
+診断設定名は`setByAzurePlatformTeam`と表記する。common.ps1の`$newDiagnosticSettingName`を変更した場合は、その名前に読み替える。`<run>`は手順の`$run`である。
 
-新DCR名は、CSVのWorkspaceNameの先頭`log`を`dcr`へ置き換えた名前です。rb1は`dcr-<run>-rb1-a`（Sub1）・`dcr-<run>-rb1-b`（Sub2）、n01は`dcr-<run>-n01-a`・`dcr-<run>-n01-b`です。旧DCR関連付けが1件以上あり、CSVのVmLogDestinationがLogのSubだけ、新DCR・新関連付けを作成します。旧関連が0件、またはVmLogDestinationがNone・空欄のSubでは、新DCR・新関連付け・DCR自身の新診断設定も0件が正解です。旧関連のないVMSSは未検証と記録します。新DCRが対象にならないSubは、DCR本体・新関連付け・DCR自身の診断設定の行を対象なしとし、その他の診断設定と適用除外は判定します。
+新DCR名は、CSVのWorkspaceNameの先頭`log`を`dcr`へ置き換えた名前である。rb1は`dcr-<run>-rb1-a`（Sub1）・`dcr-<run>-rb1-b`（Sub2）、n01は`dcr-<run>-n01-a`・`dcr-<run>-n01-b`である。旧DCR関連付けが1件以上あり、CSVのVmLogDestinationがLogのSubだけ、新DCR・新関連付けを作成する。旧関連が0件、またはVmLogDestinationがNone・空欄のSubでは、新DCR・新関連付け・DCR自身の新診断設定も0件が正解である。旧関連のないVMSSは未検証と記録する。新DCRが対象にならないSubは、DCR本体・新関連付け・DCR自身の診断設定の行を対象なしとし、その他の診断設定と適用除外は判定する。
 
-DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確認します。診断設定IDは`<新DCRのID>/providers/Microsoft.Insights/diagnosticSettings/setByAzurePlatformTeam`です。CSVのLogDestinationがStorageならDCRと同地域のStorage IDへ、LogならCSVのWorkspaceNameのLog Analytics IDへ送ります。allLogsだけ有効、メトリックは無効で、Logの格納方式はAzureDiagnosticsです。None・空欄ならDCR自身の新診断設定を作りません。
+DCR自身の診断設定は、Log Analytics自身の診断設定とは別に確認する。診断設定IDは`<新DCRのID>/providers/Microsoft.Insights/diagnosticSettings/setByAzurePlatformTeam`である。CSVのLogDestinationがStorageならDCRと同地域のStorage IDへ、LogならCSVのWorkspaceNameのLog Analytics IDへ送る。allLogsだけ有効、メトリックは無効で、Logの格納方式はAzureDiagnosticsである。None・空欄ならDCR自身の新診断設定を作らない。
 
-適用除外はrecordsに保存された3つのIDを確認します。名前は`log-migration-<環境>-<割り当てIDの末尾>`です。
+適用除外はrecordsに保存された3つのIDを確認する。名前は`log-migration-<環境>-<割り当てIDの末尾>`である。
 
-Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数`ExcludedSubscriptionIds`を確認します。値は`["Sub ID","Sub ID"]`の形式です。
+Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数`ExcludedSubscriptionIds`を確認する。値は`["Sub ID","Sub ID"]`の形式である。
 
 <a id="t01"></a>
 ## T01：移行前に確認する
@@ -28,7 +28,7 @@ Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数
 <a id="t02"></a>
 ## T02：旧設定を残して複製する
 
-[実行手順](INTEGRATION_TEST.md#run-t02)。rb1ではSub1をLog Analytics、Sub2をStorageへ送ります。
+[実行手順](INTEGRATION_TEST.md#run-t02)。rb1ではSub1をLog Analytics、Sub2をStorageへ送る。
 
 |確認項目|合格条件|判定|
 |---|---|---|
@@ -85,7 +85,7 @@ Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数
 <a id="t05"></a>
 ## T05：正常に移行し、旧設定を削除する
 
-[実行手順](INTEGRATION_TEST.md#run-t05)。n01ではSub1をStorage、Sub2をLog Analyticsへ送ります。
+[実行手順](INTEGRATION_TEST.md#run-t05)。n01ではSub1をStorage、Sub2をLog Analyticsへ送る。
 
 <a id="t05-precheck"></a>
 ### 事前確認
@@ -144,9 +144,9 @@ Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数
 <a id="destination-details"></a>
 ## 保存先の確認
 
-T02とT05の削除前に、それぞれこの表を複写して判定します。[Azure設定の確認方法](INTEGRATION_TEST.md#check-portal)を使います。各SubのCSVにあるResourceGroup内で、WorkspaceNameのLog Analyticsを確認します。StorageはStorageAccountの`jpe`を地域略称へ置き換えた実名で、recordsに保存されたIDが存在することを確認します。
+T02とT05の削除前に、それぞれこの表を複写して判定する。[Azure設定の確認方法](INTEGRATION_TEST.md#check-portal)を使う。各SubのCSVにあるResourceGroup内で、WorkspaceNameのLog Analyticsを確認する。StorageはStorageAccountの`jpe`を地域略称へ置き換えた実名で、recordsに保存されたIDが存在することを確認する。
 
-診断ログをLog Analyticsへ送るSubでも、以下のストレージの項目をすべて確認します。
+診断ログをLog Analyticsへ送るSubでも、以下のストレージの項目をすべて確認する。
 
 |確認項目|合格条件|判定|
 |---|---|---|

@@ -1,6 +1,6 @@
 # 利用者削除のテストケース
 
-[基盤側の事前準備](../tools/owner_prepare/README.md)と[利用者の削除](../tools/owner_cleanup/README.md)のツールを、2つのサブスクリプションで確認します。基盤側が事前準備し、利用者がロックを外して既存のログ設定を削除します。
+[基盤側の事前準備](../tools/owner_prepare/README.md)と[利用者の削除](../tools/owner_cleanup/README.md)のツールを、2つのサブスクリプションで確認する。基盤側が事前準備し、利用者がロックを外して既存のログ設定を削除する。
 
 ## テストケース
 
@@ -24,13 +24,13 @@
 
 ### テスト用リソースと設定
 
-テスト用リソースは、[総合テスト手順](INTEGRATION_TEST.md)の1・2で、プリセットのまま作ります。両Subに旧設定がある状態から始めます。
+テスト用リソースは、[総合テスト手順](INTEGRATION_TEST.md)の1・2で、プリセットのまま作る。両Subに旧設定がある状態から始める。
 
-`common.ps1`と`targets.csv`は、テスト用に固定したものをそのまま使います。
+`common.ps1`と`targets.csv`は、テスト用に固定したものをそのまま使う。
 
-基盤側のツール（`tools/owner_prepare/prepare_owner_cleanup.ps1`）は、リポジトリのルートから実行します。利用者のツールは、利用者役でAzure portalにサインインし、PowerShellのCloud Shellへ`owner_cleanup.ps1`だけを置いて実行します（[ツールを置く](../tools/owner_cleanup/README.md#ツールを置く)）。`-SubscriptionIds`には両SubのIDを指定します。
+基盤側のツール（`tools/owner_prepare/prepare_owner_cleanup.ps1`）は、リポジトリのルートから実行する。利用者のツールは、利用者役でAzure portalにサインインし、PowerShellのCloud Shellへ`owner_cleanup.ps1`だけを置いて実行する（[ツールを置く](../tools/owner_cleanup/README.md#ツールを置く)）。`-SubscriptionIds`には両SubのIDを指定する。
 
-次の条件がそろっていることを確かめます。
+次の条件がそろっていることを確かめる。
 
 - 両Subの名前に`stg`が入っていて、ほかの環境名（`prod`・`dev`・`sand`）が入っていない。
 - `owner_cleanup.ps1`のstgの移行元・旧DCR・割り当てが、`common.ps1`と同じ。
@@ -38,7 +38,7 @@
 
 ### ロックを付ける
 
-Azure portalで、次のリソースにロックを付けます。メモはすべて`lock test`にします。付けた後に、各ロックの名前・種類・メモを画面で控えます。
+Azure portalで、次のリソースにロックを付ける。メモはすべて`lock test`にする。付けた後に、各ロックの名前・種類・メモを画面で控える。
 
 |ロック名|付ける場所|種類|確かめること|
 |---|---|---|---|
@@ -49,8 +49,8 @@ Azure portalで、次のリソースにロックを付けます。メモはす�
 
 ### そのほかの準備
 
-- UE02のため、Azure portalで、Sub2に`targets.csv`のResourceGroupのリソースグループと、WorkspaceNameのLog Analyticsを作ります。地域は`common.ps1`の`$location`、保持期間は30日にします。
-- U04のため、Azure portalで、Sub1のテスト用Log Analyticsの1つに診断設定`custom-test`を作り、もう1つのLog Analyticsへ送ります。Hub宛てではないため、削除されないことを確かめます。
+- UE02のため、Azure portalで、Sub2に`targets.csv`のResourceGroupのリソースグループと、WorkspaceNameのLog Analyticsを作る。地域は`common.ps1`の`$location`、保持期間は30日にする。
+- U04のため、Azure portalで、Sub1のテスト用Log Analyticsの1つに診断設定`custom-test`を作り、もう1つのLog Analyticsへ送る。Hub宛てではないため、削除されないことを確かめる。
 
 証跡：準備
 
@@ -62,7 +62,7 @@ Azure portalで、次のリソースにロックを付けます。メモはす�
 
 ## 実行順
 
-次の順に実行します。
+次の順に実行する。
 
 1. UE01 → U01（UE02を含む） → U02
 2. UE03 → UE04 → U03
