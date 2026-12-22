@@ -80,13 +80,12 @@ pwsh.exe -NoProfile -File .\tools\targets\convert_subscription_names.ps1
 pwsh.exe -NoProfile -File .\tools\targets\make_notice_list.ps1
 ```
 
-`-names.csv`を別のフォルダへ移した場合は、`-Directory`にそのフォルダを指定します。日程とCSVの割り当ては、スクリプトの先頭の`$schedule`に書いています。本番のWebアプリなしは、`targets-prod-names.csv`の先頭から43件を1回目、44件目以降を2回目にします。分け方を変える場合は`Last`・`First`を直します。
+`-names.csv`は`migration/generated/names/`から読みます。別のフォルダに置いた場合は、`-Directory`にそのフォルダを指定します。日程とCSVの割り当ては、スクリプトの先頭の`$schedule`に書いています。本番のWebアプリなしは、手で2つに分けた`targets-prod1-names.csv`・`targets-prod2-names.csv`を、それぞれ1回目・2回目にします。
 
 次の場合は、一覧を書き出さずに停止します。
 
 - 割り当てたCSVがない、または`SubscriptionName`・`ResourceGroup`・`StorageAccount`・`WorkspaceName`列がない。
-- 割り当てていない`-names.csv`に行がある（通知から漏れるため）。見出しだけなら続けます。
-- 本番を分ける範囲に抜け・重なりがある、または件数が足りない。
+- 割り当てていない`-names.csv`（分ける前の`targets-prod-names.csv`など）に行がある。通知から漏れるか、重なるためです。見出しだけなら続けます。
 - 同じサブスクリプションが2つの日程にある。
 
 ## 移行先へ設定する値

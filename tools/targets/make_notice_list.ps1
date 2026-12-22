@@ -1,20 +1,20 @@
 #Requires -Version 7.0
 param(
-    # convert_subscription_names.ps1が作った-names.csvがあるフォルダ。
-    [string]$Directory = (Join-Path $PSScriptRoot '../../migration/generated'),
+    # convert_subscription_names.ps1が作った-names.csvを移したフォルダ。
+    [string]$Directory = (Join-Path $PSScriptRoot '../../migration/generated/names'),
     # 書き出すCSV。名前の先頭をtargetにしないことで、移行用のCSVと区別する。
     [string]$OutputPath = (Join-Path $Directory 'notice-list.csv')
 )
 $ErrorActionPreference = 'Stop'
 # 準備：日程ごとに、読む-names.csvを並べる。
-# 本番のApp Serviceなしは、CSVの先頭から43件を1回目、44件目以降を2回目にする。
+# 本番のApp Serviceなしは、手で2つに分けたCSV（prod1・prod2）を、それぞれ1回目・2回目にする。
 $schedule = @(
     @{ Time = '1/19(火) 14:00〜'; File = 'targets-dev-names.csv' }
     @{ Time = '1/20(水) 17:00〜'; File = 'targets-dev-appservice-names.csv' }
     @{ Time = '1/26(火) 14:00〜'; File = 'targets-stg-names.csv' }
     @{ Time = '1/27(水) 17:00〜'; File = 'targets-stg-appservice-names.csv' }
-    @{ Time = '2/2(火) 14:00〜'; File = 'targets-prod-names.csv'; First = 1; Last = 43 }
-    @{ Time = '2/9(火) 14:00〜'; File = 'targets-prod-names.csv'; First = 44 }
+    @{ Time = '2/2(火) 14:00〜'; File = 'targets-prod1-names.csv' }
+    @{ Time = '2/9(火) 14:00〜'; File = 'targets-prod2-names.csv' }
     @{ Time = '2/10(水) 17:00〜'; File = 'targets-prod-appservice-names.csv' }
     @{ Time = '2/15(月) 14:00〜'; File = 'targets-dev-lock-names.csv' }
     @{ Time = '2/16(火) 14:00〜'; File = 'targets-stg-lock-names.csv' }
@@ -28,7 +28,7 @@ $schedule = @(
 # 割り当てていない-names.csvに行がある場合も、通知から漏れるため止める。
 # ---
 $csvRows = @{}
-foreach ($fileName in @($schedule.File | Select-Object -Unique)) {
+foreach ($fileName in @($schedule.File)) {
     $path = Join-Path $Directory $fileName
     if (-not (Test-Path $path -PathType Leaf)) { throw "CSVがありません: $path" }
     $header = @(([string](Get-Content $path -TotalCount 1 -Encoding UTF8)).Split(',') | ForEach-Object { $_.Trim().Trim('"') })
@@ -44,18 +44,13 @@ foreach ($file in @(Get-ChildItem $Directory -File -Filter '*-names.csv' | Where
 }
 
 # ---
-# 2. 日程の順に、1行ずつ一覧へ加える。
-# CSVの各行がちょうど1回ずつ使われていない場合や、同じサブスクリプションが2回出てくる場合は止める。
+# 2. 日程の順に、CSVの行の順で一覧へ加える。
+# 同じサブスクリプションが2回出てくる場合は止める。
 # ---
 $list = [System.Collections.Generic.List[object]]::new()
-$usedCount = @{}
 foreach ($slot in $schedule) {
     $rows = $csvRows[$slot.File]
-    $first = if ($slot.First) { $slot.First } else { 1 }
-    $last = if ($slot.Last) { $slot.Last } else { $rows.Count }
-    if ($last -gt $rows.Count) { throw "$($slot.File) は$($rows.Count)件しかありません（$last 件目まで指定）。" }
-    for ($index = $first - 1; $index -lt $last; $index++) {
-        $usedCount["$($slot.File)#$index"] += 1
+    for ($index = 0; $index -lt $rows.Count; $index++) {
         $list.Add([pscustomobject][ordered]@{
                 '日程'                 = $slot.Time
                 'サブスクリプション名' = $rows[$index].SubscriptionName
@@ -63,13 +58,6 @@ foreach ($slot in $schedule) {
                 'ストレージ'           = $rows[$index].StorageAccount
                 'ログアナ'             = $rows[$index].WorkspaceName
             })
-    }
-}
-foreach ($fileName in $csvRows.Keys) {
-    for ($index = 0; $index -lt $csvRows[$fileName].Count; $index++) {
-        if ($usedCount["$fileName#$index"] -ne 1) {
-            throw "$fileName の$($index + 1)件目が、$([int]$usedCount["$fileName#$index"])回使われています。First・Lastの範囲を確認してください。"
-        }
     }
 }
 $duplicates = @($list | Group-Object 'サブスクリプション名' | Where-Object Count -gt 1)
