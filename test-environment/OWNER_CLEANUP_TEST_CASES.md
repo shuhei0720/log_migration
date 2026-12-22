@@ -2,7 +2,7 @@
 
 [基盤側の事前準備](../tools/owner_prepare/README.md)と[利用者の削除](../tools/owner_cleanup/README.md)のツールを、2つのサブスクリプションで確認します。基盤側が事前準備し、利用者がロックを外して既存のログ設定を削除します。
 
-判定を「未実施」から「OK」「NG」「対象なし」へ変えます。対象なしの場合は理由を残します。`<run>`はテスト用リソースを作ったときのRunId、`<環境>`は`common.ps1`の`$environment`です。
+判定を「未実施」から「OK」「NG」「対象なし」へ変えます。対象なしの場合は理由を残します。`<run>`はテスト用リソースを作ったときのRunIdです。環境は`stg`です。
 
 ## テストケース
 
@@ -34,8 +34,8 @@
 
 次の条件がそろっていることを確かめます。
 
-- 両Subの名前に環境名（`prod`・`stg`・`dev`。devは`sand`も可）が入っている。
-- `owner_cleanup.ps1`の3環境の移行元・旧DCR・割り当てが、`common.ps1`と同じ。
+- 両Subの名前に`stg`が入っていて、ほかの環境名（`prod`・`dev`・`sand`）が入っていない。
+- `owner_cleanup.ps1`のstgの移行元・旧DCR・割り当てが、`common.ps1`と同じ。
 - 利用者役のアカウントは、両Subの共同作成者とユーザーアクセス管理者だけを持つ（Hubの権限なし）。用意できない場合は、Ownerで実行し、U03の「Hubの権限なし」を対象なしにする。
 
 ### ロックを付ける
@@ -81,10 +81,10 @@ Azure portalで、次のリソースにロックを付けます。メモはす�
 
 |確認項目|合格条件|判定|
 |---|---|---|
-|Prepareの結果CSV|`migration/generated/prepare_owner_prepare_<環境>.csv`のResult列がすべてOK|未実施|
+|Prepareの結果CSV|`migration/generated/prepare_owner_prepare_stg.csv`のResult列がすべてOK|未実施|
 |適用除外|指定の適用除外3件が両Subにあり、期限なし|未実施|
 |Automationの除外一覧|変数の配列の末尾に、Sub1・Sub2のIDがある。作業前からあった要素と並び順が残る|未実施|
-|保存先|Sub1は[保存先の表](INTEGRATION_TEST_CASES.md#destination-details)がすべてOK。Sub2はストレージの項目がOK（Log AnalyticsはUE02）。recordsは`migration/records/<環境>/prepare/`|未実施|
+|保存先|Sub1は[保存先の表](INTEGRATION_TEST_CASES.md#destination-details)がすべてOK。Sub2はストレージの項目がOK（Log AnalyticsはUE02）。recordsは`migration/records/stg/prepare/`|未実施|
 |新DCR|旧DCRの関連付けがあるSubだけ、CSVのWorkspaceNameの先頭`log`を`dcr`に変えた名前のDCRが、CSVのResourceGroup内にある|未実施|
 |新しい設定を作らない|対象リソース・Log Analytics・新DCRにsetByAzurePlatformTeamがなく、VM・VMSSに新DCRの紐づけがない|未実施|
 |旧設定とロック|旧診断設定・旧DCRの紐づけと、ロック4件が作業前のまま|未実施|
@@ -98,7 +98,7 @@ Azure portalで、次のリソースにロックを付けます。メモはす�
 
 |確認項目|合格条件|判定|
 |---|---|---|
-|基盤側のCheck|`prepare_owner_check_<環境>.csv`で、両Subの旧設定が「旧設定が残っている」でNG|未実施|
+|基盤側のCheck|`prepare_owner_check_stg.csv`で、両Subの旧設定が「旧設定が残っている」でNG|未実施|
 |利用者のCheck|`results/check.csv`で、両Subの旧設定が「旧設定が残っている。Deleteで削除する」でNG。件数と対象が基盤側のCheckと同じ|未実施|
 |Hub宛てではない設定|`custom-test`が一覧にない|未実施|
 
