@@ -41,12 +41,15 @@ $environmentSettings = @{
 #   旧DCRの関連付け：VM・VMSS・Arcのマシンの関連付けのうち、参照先が旧DCRのもの
 # 記録はこのフォルダのrecords/<Sub ID>.jsonに置く。外したロックと、削除した旧設定の値を残す。
 # ロックをすべて戻したら、記録をrecords/restored/へ移す。
+# Cloud Shellはセッションが切れるとファイルが消えるため、記録をowner_cleanup_records.zipにまとめ、利用者がダウンロードしておく。
+# 記録が消えた場合は、このファイルと同じ場所へアップロードしたzipから読み込む。
 # ---
 $ErrorActionPreference = 'Stop'
 # Azure CLIとの間で日本語の設定名が文字化けしないよう、入出力をUTF-8にそろえる。
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $env:PYTHONIOENCODING = 'utf-8'
 $recordDirectory = Join-Path $PSScriptRoot 'records'
+$recordArchive = Join-Path $PSScriptRoot 'owner_cleanup_records.zip'
 $parallelLimit = 5
 $diagnosticPath = '/providers/Microsoft.Insights/diagnosticSettings'
 $associationPath = '/providers/Microsoft.Insights/dataCollectionRuleAssociations'
@@ -395,8 +398,17 @@ foreach ($subscriptionId in $SubscriptionIds) {
     try {
         # ---
         # 1. 前回の記録を読み、このサブスクリプションの記録か確かめる。
+        # 記録がなく、アップロードしたzipがあれば、zipの記録を使う。
         # ---
         $path = Join-Path $recordDirectory "$subscriptionId.json"
+        if (-not (Test-Path $path) -and (Test-Path $recordArchive)) {
+            $extracted = Join-Path $recordDirectory 'upload'
+            Expand-Archive $recordArchive $extracted -Force
+            if (Test-Path (Join-Path $extracted "$subscriptionId.json")) {
+                Move-Item (Join-Path $extracted "$subscriptionId.json") $path
+            }
+            Remove-Item $extracted -Recurse -Force
+        }
         $record = $null
         if (Test-Path $path) {
             $record = Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
@@ -813,7 +825,23 @@ foreach ($subscriptionId in $SubscriptionIds) {
 }
 
 # ---
-# 13. 結果をCSVへ書き出す。NGが一つでもあれば止める。
+# 13. 残っている記録を1つのzipにまとめる。戻すロックのある記録があれば、ダウンロードを案内する。
+# 記録がすべてrestored/へ移っていれば、zipを消す。
+# ---
+$lockRecords = @()
+if ($Action -ne 'Check') {
+    $recordFiles = @(Get-ChildItem $recordDirectory -Filter '*.json' -File -ErrorAction SilentlyContinue)
+    if ($recordFiles.Count) {
+        Compress-Archive -Path $recordFiles.FullName -DestinationPath $recordArchive -Force
+        $lockRecords = @($recordFiles | Where-Object { (Get-Content $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable).Locks.Count })
+    }
+    else {
+        Remove-Item $recordArchive -ErrorAction SilentlyContinue
+    }
+}
+
+# ---
+# 14. 結果をCSVへ書き出す。NGが一つでもあれば止める。
 # ---
 $null = New-Item $OutputDirectory -ItemType Directory -Force
 $resultPath = Join-Path $OutputDirectory "$($Action.ToLowerInvariant()).csv"
@@ -827,6 +855,10 @@ foreach ($result in $results) {
     Write-Host "$($result.Result) $($result.SubscriptionId) $($result.Kind) $(([string]$result.Id).Split('/')[-1]) $($result.Detail)"
 }
 Write-Host "結果: $resultPath"
+if ($lockRecords.Count) {
+    Write-Host "ロックの記録: $recordArchive"
+    Write-Host 'ロックを外しています。Cloud Shellが切断されると記録が消えるため、［ファイルの管理］→［ダウンロード］で、このファイルをダウンロードしてください。'
+}
 if ($results.Result -contains 'NG') {
     throw "NGがあります。$resultPath を確認してください。"
 }

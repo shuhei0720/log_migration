@@ -24,15 +24,8 @@ Hubへ送っている既存のログ設定を、利用者側で削除する手�
 
 ## ツールを置く
 
-1. Azure portal上部のCloud Shellのアイコンから、**PowerShell**のCloud Shellを開きます。初めて開くときは、ストレージアカウントをマウントする方を選びます。ストレージなしのCloud Shellでは、閉じると作業の記録が消え、外したロックを戻せなくなります。
-2. ［ファイルの管理］→［アップロード］で、`owner_cleanup.ps1`をアップロードします。ホームフォルダに置かれます。
-3. 作業用のフォルダへ移します。
-
-```powershell
-mkdir ~/owner_cleanup
-mv ~/owner_cleanup.ps1 ~/owner_cleanup/
-cd ~/owner_cleanup
-```
+1. Azure portal上部のCloud Shellのアイコンから、**PowerShell**のCloud Shellを開きます。ストレージアカウントは要りません。
+2. ［ファイルの管理］→［アップロード］で、`owner_cleanup.ps1`をアップロードします。ホームフォルダに置かれ、そのまま実行できます。
 
 ## 実行する
 
@@ -44,6 +37,7 @@ cd ~/owner_cleanup
 
 # 2. 旧設定に効くロックを記録して外す。ロックがなければ何もしない。
 ./owner_cleanup.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
+# ロックを外した場合は、ここで必ず［ファイルの管理］→［ダウンロード］で、owner_cleanup_records.zip をダウンロードする。
 
 # 3. 旧設定を削除する。
 ./owner_cleanup.ps1 -Action Delete -SubscriptionIds '対象Sub ID'
@@ -62,9 +56,19 @@ cd ~/owner_cleanup
 |`Restore`|記録したロックを、記録した設定（種類・メモ・所有者）で作り、読み直して確かめる|`results/restore.csv`|
 |`Check`|旧設定が残っている、またはロックを外したままならNGにする。Azureへは読み取りだけ|`results/check.csv`|
 
-作業の記録は`records/<Sub ID>.json`に置き、ロックをすべて戻すと`records/restored/`へ移します。記録を消さず、同じフォルダで最後まで実行します。結果のCSVは、［ファイルの管理］→［ダウンロード］で`owner_cleanup/results/check.csv`のように指定して取り出せます。
+作業の記録は`records/<Sub ID>.json`に置き、ロックをすべて戻すと`records/restored/`へ移します。結果のCSVは、［ファイルの管理］→［ダウンロード］で`results/check.csv`のように指定して取り出せます。
 
-Cloud Shellは、操作のない状態が20分続くと切断されます。実行中は画面を開いたままにします。切断された場合は、Cloud Shellを開き直し、`cd ~/owner_cleanup`の後に同じコマンドをもう一度実行します。
+## Cloud Shellが切断された場合
+
+Cloud Shellは、操作のない状態が20分続くと切断され、置いたファイルと作業の記録が消えます。記録が消えると、外したロックを戻せません。このため、ロックを外した後は、ロックの記録をまとめた`owner_cleanup_records.zip`を必ずダウンロードします。ロックをすべて戻すと、このファイルは消えます。
+
+切断された場合は、次の順に続けます。
+
+1. Cloud Shellを開き直す。
+2. ［ファイルの管理］→［アップロード］で、`owner_cleanup.ps1`と、ダウンロードした`owner_cleanup_records.zip`をアップロードする。
+3. 止まったところのコマンドから、もう一度実行する。ツールがzipの記録を読み込む。
+
+ダウンロードする前に切断された場合は、ツールではロックを戻せません。Azure portalのアクティビティ ログで削除されたロックの場所と名前を確かめ、手で付け直します。
 
 ## 止める場合と飛ばす場合
 
@@ -80,7 +84,7 @@ Cloud Shellは、操作のない状態が20分続くと切断されます。実�
 |トークンにMFAがない|外す・削除・戻す前に止める。Azure portalにMFAでサインインし直してから、Cloud Shellを開き直す|
 |作業中に、同じロックが別の値で付け直された|`Restore`で上書きせずNGにし、記録を残す。値を確かめ、記録と同じにするか削除してから、もう一度`Restore`する|
 |作業中に、ロックの場所のリソース・リソースグループが削除された|`Restore`で戻さず、`SKIP`にする|
-|途中で止まった（エラー、切断）|同じ`-Action`をもう一度実行する。外す・削除する前に記録を書くため、外したロックと削除した旧設定は記録に残る|
+|途中で止まった（エラー、強制終了）|同じ`-Action`をもう一度実行する。外す・削除する前に記録を書くため、外したロックと削除した旧設定は記録に残る|
 
 ## 注意すること
 

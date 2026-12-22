@@ -207,6 +207,7 @@ function New-Lock {
 }
 function Reset-OwnerFixture {
     Remove-Item $recordDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $folder 'owner_cleanup_records.zip') -ErrorAction SilentlyContinue
     $settings = @{}
     foreach ($item in @(
         (New-Setting $old.Nsg1 $toHub), (New-Setting $old.Blob $toHub), (New-Setting $keep.Nsg1 $toOther), (New-Setting $keep.Nsg2 $toOther),
@@ -453,6 +454,37 @@ try {
     Invoke-Owner 'Restore' $subA
     Read-Fixture
     Assert-OwnerTest (-not $failed -and @($fixture.Locks.Keys | Where-Object { $_ -in @($lock.Group, $lock.Vm, $lock.Nsg1, $lock.Subscription) }).Count -eq 4) '途中で止まった後に、すべて戻せません。'
+
+    # ---
+    # セッション切れ：ロックを外した後にツールのフォルダの記録が消えても、ダウンロードしたzipを置けば、削除して戻せる。
+    # 戻し終えたらzipを消す。外したロックがなければ、ダウンロードを案内しない。
+    # ---
+    $scenario = 'セッション切れ'
+    $scenarioCount++
+    Reset-OwnerFixture
+    Invoke-Owner 'Remove' $subA
+    $archive = Join-Path $folder 'owner_cleanup_records.zip'
+    Assert-OwnerTest (-not $failed -and (Test-Path $archive) -and (Get-Content (Join-Path $scratch 'Remove.log') -Raw) -match 'ダウンロード') 'ロックを外した後に、記録のzipとダウンロードの案内がありません。'
+    $download = Join-Path $scratch 'download.zip'
+    Copy-Item $archive $download
+    Remove-Item $recordDirectory, $archive -Recurse -Force
+    Invoke-Owner 'Restore' $subA
+    Assert-OwnerTest ($failed -and $rows[0].Detail -match '記録がありません') '記録もzipもないのに戻しています。'
+    Copy-Item $download $archive
+    Invoke-Owner 'Check' $subA
+    Assert-OwnerTest ($failed -and @($rows | Where-Object { $_.Detail -match '外したまま' }).Count -eq 4) 'アップロードしたzipから、外したままのロックを検出していません。'
+    Invoke-Owner 'Delete' $subA
+    Assert-OwnerTest (-not $failed -and (Get-OldIds).Count -eq 0) "アップロードしたzipの記録で削除できません: $errorMessage"
+    Invoke-Owner 'Restore' $subA
+    Read-Fixture
+    Assert-OwnerTest (-not $failed -and @($fixture.Locks.Keys | Where-Object { $_ -in @($lock.Group, $lock.Vm, $lock.Nsg1, $lock.Subscription) }).Count -eq 4 -and
+        $fixture.Locks[$lock.Group].properties.notes -eq 'RGのロック') "アップロードしたzipの記録で戻せません: $errorMessage"
+    Assert-OwnerTest (-not (Test-Path $archive)) '戻し終えた後にzipが残っています。'
+    Reset-OwnerFixture
+    $fixture.Locks = @{}
+    Save-Fixture
+    Invoke-Owner 'Remove' $subA
+    Assert-OwnerTest (-not $failed -and (Get-Content (Join-Path $scratch 'Remove.log') -Raw) -notmatch 'ダウンロード') '外したロックがないのに、ダウンロードを案内しています。'
 
     # ---
     # 作業中の変化：別の値で付け直されたロックは上書きせずNGにして記録を残す。ロックの場所が削除されていれば飛ばす。
