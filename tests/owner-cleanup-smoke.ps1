@@ -207,7 +207,7 @@ function New-Lock {
 }
 function Reset-OwnerFixture {
     Remove-Item $recordDirectory -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item (Join-Path $folder 'owner_cleanup_records.zip') -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $folder 'owner_cleanup_records*.zip') -ErrorAction SilentlyContinue
     $settings = @{}
     foreach ($item in @(
         (New-Setting $old.Nsg1 $toHub), (New-Setting $old.Blob $toHub), (New-Setting $keep.Nsg1 $toOther), (New-Setting $keep.Nsg2 $toOther),
@@ -457,7 +457,8 @@ try {
 
     # ---
     # セッション切れ：ロックを外した後にツールのフォルダの記録が消えても、ダウンロードしたzipを置けば、削除して戻せる。
-    # 戻し終えたらzipを消す。外したロックがなければ、ダウンロードを案内しない。
+    # zipは、ブラウザーが付けた名前（owner_cleanup_records (1).zip）のままでよい。Checkはzipを書き換えない。
+    # 戻し終えたらzipを残さない。外したロックがなければ、ダウンロードを案内しない。
     # ---
     $scenario = 'セッション切れ'
     $scenarioCount++
@@ -470,11 +471,14 @@ try {
     Remove-Item $recordDirectory, $archive -Recurse -Force
     Invoke-Owner 'Restore' $subA
     Assert-OwnerTest ($failed -and $rows[0].Detail -match '記録がありません') '記録もzipもないのに戻しています。'
-    Copy-Item $download $archive
+    $renamed = Join-Path $folder 'owner_cleanup_records (1).zip'
+    Copy-Item $download $renamed
     Invoke-Owner 'Check' $subA
     Assert-OwnerTest ($failed -and @($rows | Where-Object { $_.Detail -match '外したまま' }).Count -eq 4) 'アップロードしたzipから、外したままのロックを検出していません。'
+    Assert-OwnerTest ((Test-Path $renamed) -and -not (Test-Path $archive)) 'Checkがzipを書き換えています。'
     Invoke-Owner 'Delete' $subA
     Assert-OwnerTest (-not $failed -and (Get-OldIds).Count -eq 0) "アップロードしたzipの記録で削除できません: $errorMessage"
+    Assert-OwnerTest ((Test-Path $archive) -and -not (Test-Path $renamed) -and (Get-Content (Join-Path $scratch 'Delete.log') -Raw) -notmatch 'ダウンロード') 'Deleteの後に、zipを1つにまとめ直していません。'
     Invoke-Owner 'Restore' $subA
     Read-Fixture
     Assert-OwnerTest (-not $failed -and @($fixture.Locks.Keys | Where-Object { $_ -in @($lock.Group, $lock.Vm, $lock.Nsg1, $lock.Subscription) }).Count -eq 4 -and
