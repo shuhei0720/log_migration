@@ -53,5 +53,6 @@ tests/              Azureに接続しない自動テスト
 |---|---|
 |[テスト環境の作成](test-environment/README.md)|既存VNetと会社ポリシーを使い、移行テスト用のリソースを種類を選んで作る|
 |[2サブスクリプションでの総合テスト手順](test-environment/INTEGRATION_TEST.md)|正常系と、複製後・旧設定削除後の切り戻しを確認する|
-|[ロックがある場合のテストケース](test-environment/LOCK_TEST_CASES.md)|作業中だけロックを外すツールと、利用者が削除するツールを、正常系・異常系で確認する|
+|[ロック解除のテストケース](test-environment/LOCK_RELEASE_TEST_CASES.md)|作業中だけロックを外すツールを、正常系・異常系で確認する|
+|[利用者削除のテストケース](test-environment/OWNER_CLEANUP_TEST_CASES.md)|基盤側の事前準備と、利用者が既存のログ設定を削除するツールを、正常系・異常系で確認する|
 |`tests/`|Azureへの通信を試験用の応答に置き換えて、コードを検証する|
