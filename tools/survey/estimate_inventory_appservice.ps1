@@ -2,7 +2,7 @@
 # 管理グループ配下を調べ、実行時間の見積りに使う件数を、全体と、App ServiceのWebアプリがあるサブスクリプション・ないサブスクリプションに分けて集計する。
 param(
     [Parameter(Mandatory)][ValidateSet('dev', 'stg', 'prod')][string]$Environment,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated')
 )
 
 # ---

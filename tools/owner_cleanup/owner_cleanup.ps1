@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('Remove', 'Delete', 'Restore', 'Check')][string]$Action,
     # 作業するサブスクリプションのID。複数は'Sub ID 1', 'Sub ID 2'のように指定する。
     [Parameter(Mandatory)][string[]]$SubscriptionIds,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated')
 )
 
 # ---
@@ -15,7 +15,7 @@ param(
 # ロックをすべて戻したら、記録をrestored/へ移す。
 # ---
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../migration/common.ps1') -SkipCsv
+. (Join-Path $PSScriptRoot '../../migration/common.ps1') -SkipCsv
 $lockApiVersion = '2020-05-01'
 $ownerDirectory = Join-Path $recordDirectory 'owner'
 $machineTypes = @('Microsoft.Compute/virtualMachines', 'Microsoft.Compute/virtualMachineScaleSets', 'Microsoft.HybridCompute/machines')

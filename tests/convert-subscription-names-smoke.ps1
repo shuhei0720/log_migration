@@ -1,5 +1,5 @@
 ﻿#Requires -Version 7.0
-param([string]$Converter = (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/convert_subscription_names.ps1'))
+param([string]$Converter = (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/targets/convert_subscription_names.ps1'))
 $ErrorActionPreference = 'Stop'
 $checks = 0
 $scenarioCount = 6

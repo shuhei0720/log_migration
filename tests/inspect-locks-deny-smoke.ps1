@@ -23,8 +23,8 @@ function Assert-InspectTest {
 # 試験用の作業フォルダを作る。common.ps1の写しの末尾に、Azure CLIとAzureへの通信を置き換える関数を加える。
 # 並列処理の各実行空間でも同じ応答を返すよう、応答はファイルから読み、要求は1件ずつファイルに残す。
 $root = Join-Path $scratch 'repo'
-$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools') -ItemType Directory
-Copy-Item (Join-Path $Repository 'tools/inspect_locks.ps1'), (Join-Path $Repository 'tools/inspect_deny_assignments.ps1') (Join-Path $root 'tools')
+$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools/locks') -ItemType Directory
+Copy-Item (Join-Path $Repository 'tools/locks/inspect_locks.ps1'), (Join-Path $Repository 'tools/locks/inspect_deny_assignments.ps1') (Join-Path $root 'tools/locks')
 $common = (Get-Content (Join-Path $Repository 'migration/common.ps1') -Raw) -replace "(?m)^\`$targetWorkspaceId = '[^']*'", "`$targetWorkspaceId = '$law'"
 $mocks = @'
 
@@ -242,7 +242,7 @@ try {
     # ロック：旧設定かその親、保存先のリソースグループに付いたロックだけを選び、外せるかと付け直しの手がかりを出す。
     # ---
     Save-Fixture
-    & (Join-Path $root 'tools/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks.log')
+    & (Join-Path $root 'tools/locks/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks.log')
     $log = Get-Content (Join-Path $scratch 'locks.log') -Raw
     $csvPath = Join-Path $output 'locks_dev.csv'
     $rows = @(Import-Csv $csvPath)
@@ -277,7 +277,7 @@ try {
     # ---
     $scenario = '拒否割り当て'
     Save-Fixture
-    & (Join-Path $root 'tools/inspect_deny_assignments.ps1') -OutputDirectory $output *> (Join-Path $scratch 'deny.log')
+    & (Join-Path $root 'tools/locks/inspect_deny_assignments.ps1') -OutputDirectory $output *> (Join-Path $scratch 'deny.log')
     $log = Get-Content (Join-Path $scratch 'deny.log') -Raw
     $csvPath = Join-Path $output 'deny_assignments_dev.csv'
     $rows = @(Import-Csv $csvPath)
@@ -302,8 +302,8 @@ try {
     $fixture.locks[$subA] = @(@(), @())
     $fixture.denyAssignments[$subA] = @(@(), @())
     Save-Fixture
-    & (Join-Path $root 'tools/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks-empty.log')
-    & (Join-Path $root 'tools/inspect_deny_assignments.ps1') -OutputDirectory $output *> (Join-Path $scratch 'deny-empty.log')
+    & (Join-Path $root 'tools/locks/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks-empty.log')
+    & (Join-Path $root 'tools/locks/inspect_deny_assignments.ps1') -OutputDirectory $output *> (Join-Path $scratch 'deny-empty.log')
     Assert-InspectTest ((Get-Content (Join-Path $output 'locks_dev.csv') -TotalCount 1) -ceq '"SubscriptionId","LockId","Level","ScopeType","Blocks","OldSettingCount","Example","CanRemove","Recreate","Notes","Owners"') 'ロックが0件のCSVが見出しだけになっていません。'
     Assert-InspectTest ((Get-Content (Join-Path $output 'deny_assignments_dev.csv') -TotalCount 1) -ceq '"SubscriptionId","Result","DenyAssignmentName","DenyAssignmentId","Scope","DeniedActions","Example","Description","IsSystemProtected"') '拒否割り当てが0件のCSVが見出しだけになっていません。'
     Assert-InspectTest (@(Import-Csv (Join-Path $output 'locks_dev.csv')).Count -eq 0 -and @(Import-Csv (Join-Path $output 'deny_assignments_dev.csv')).Count -eq 0) '0件のCSVに行があります。'
@@ -316,7 +316,7 @@ try {
     $fixture.locks[$subB] = @(@(), @())
     Save-Fixture
     Remove-Item (Join-Path $output 'locks_dev.csv')
-    & (Join-Path $root 'tools/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks-fail.log')
+    & (Join-Path $root 'tools/locks/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks-fail.log')
     $log = Get-Content (Join-Path $scratch 'locks-fail.log') -Raw
     Assert-InspectTest ($log -match "${subA}: 調べられませんでした / 診断設定を調査できません") '旧設定を集められないサブスクリプションを警告していません。'
     Assert-InspectTest ($log -match "${subB}: 移行に影響するロック 0件") 'ほかのサブスクリプションを調べ続けていません。'

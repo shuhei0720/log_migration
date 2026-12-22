@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('Prepare', 'Check')][string]$Action,
     # 対象を選ぶ。省略すると、targets.csvの全サブスクリプションを扱う。
     [string[]]$SubscriptionIds,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated')
 )
 
 # ---
@@ -14,7 +14,7 @@ param(
 # 作業記録は正本の記録と分け、migration/records/<環境>/prepare/<Sub ID>.jsonに置く。
 # ---
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../migration/common.ps1')
+. (Join-Path $PSScriptRoot '../../migration/common.ps1')
 $assertMigrationLock = ${function:Assert-NoMigrationLock}
 function Assert-NoMigrationLock {
     param([string]$SubscriptionId, [string[]]$ResourceIds)

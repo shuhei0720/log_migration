@@ -1,6 +1,6 @@
 # 作業中だけロックを外す
 
-[migration_locks.ps1](migration_locks.ps1)は、[対応案](../migration/LOCK_OPTIONS.md)の案2のツールです。移行の作業の最初に削除ロック（`CanNotDelete`）と読み取り専用ロック（`ReadOnly`）を記録して外し、作業の最後に記録した設定で付け直します。正本（`migration/`）は変更しません。
+[migration_locks.ps1](migration_locks.ps1)は、[対応案](LOCK_OPTIONS.md)の案2のツールです。移行の作業の最初に削除ロック（`CanNotDelete`）と読み取り専用ロック（`ReadOnly`）を記録して外し、作業の最後に記録した設定で付け直します。正本（`migration/`）は変更しません。
 
 ## 実行する
 
@@ -10,7 +10,7 @@
 az login
 
 # 最初に、ロックを記録して外す。
-pwsh.exe -NoProfile -File .\tools\migration_locks.ps1 -Action Remove
+pwsh.exe -NoProfile -File .\tools\locks\migration_locks.ps1 -Action Remove
 
 # 正本の手順どおりに実行する。
 pwsh.exe -NoProfile -File .\migration\precheck.ps1
@@ -19,8 +19,8 @@ pwsh.exe -NoProfile -File .\migration\step2_verify.ps1
 pwsh.exe -NoProfile -File .\migration\step3_delete.ps1
 
 # 最後に、記録した設定でロックを付け直し、戻し忘れがないか確かめる。
-pwsh.exe -NoProfile -File .\tools\migration_locks.ps1 -Action Restore
-pwsh.exe -NoProfile -File .\tools\migration_locks.ps1 -Action Check
+pwsh.exe -NoProfile -File .\tools\locks\migration_locks.ps1 -Action Restore
+pwsh.exe -NoProfile -File .\tools\locks\migration_locks.ps1 -Action Check
 
 # 移行後の設定全体を確認する。読み取りだけのため、ロックを戻した後に実行できる。
 pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
@@ -30,11 +30,11 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 
 ```powershell
 # PowerShell 7から実行する。複数のSubは'Sub ID 1', 'Sub ID 2'のように指定する。
-.\tools\migration_locks.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
+.\tools\locks\migration_locks.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
 .\migration\rollback.ps1 -SubscriptionIds '対象Sub ID'
 .\migration\rollback_check.ps1 -SubscriptionIds '対象Sub ID'
-.\tools\migration_locks.ps1 -Action Restore -SubscriptionIds '対象Sub ID'
-.\tools\migration_locks.ps1 -Action Check
+.\tools\locks\migration_locks.ps1 -Action Restore -SubscriptionIds '対象Sub ID'
+.\tools\locks\migration_locks.ps1 -Action Check
 ```
 
 |`-Action`|内容|結果のCSV|

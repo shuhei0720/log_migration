@@ -1,12 +1,12 @@
 #Requires -Version 7.0
-param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated'))
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated'))
 
 # ---
 # 準備：移行スクリプトのcommon.ps1から、targets.csvの対象一覧（$targets）と、旧設定を集める処理（Get-MigrationPlan）を読み込む。
 # AzureへはGETだけを送り、ロックや設定は変更しない。
 # ---
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../migration/common.ps1')
+. (Join-Path $PSScriptRoot '../../migration/common.ps1')
 $columns = @('SubscriptionId', 'LockId', 'Level', 'ScopeType', 'Blocks', 'OldSettingCount', 'Example', 'CanRemove', 'Recreate', 'Notes', 'Owners')
 $results = @()
 $failedCount = 0

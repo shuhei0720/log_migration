@@ -8,7 +8,7 @@
 
 ```powershell
 az login
-pwsh.exe -NoProfile -File .\tools\inspect_custom_diagnostics.ps1 -Subscription <IDまたは名前>
+pwsh.exe -NoProfile -File .\tools\survey\inspect_custom_diagnostics.ps1 -Subscription <IDまたは名前>
 ```
 
 ## 数え方

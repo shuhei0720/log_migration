@@ -13,8 +13,8 @@
 
 ```powershell
 az login
-pwsh.exe -NoProfile -File .\tools\inspect_locks.ps1
-pwsh.exe -NoProfile -File .\tools\inspect_deny_assignments.ps1
+pwsh.exe -NoProfile -File .\tools\locks\inspect_locks.ps1
+pwsh.exe -NoProfile -File .\tools\locks\inspect_deny_assignments.ps1
 ```
 
 旧設定（旧ワークスペース宛ての診断設定と旧DCRの関連付け）は、step2・step3と同じ方法で集めます。調べる対象は、旧設定、保存先のリソースグループ、新しいLog Analytics、適用除外です。ハブのサブスクリプションにあるAutomationの除外一覧の変数は調べません。

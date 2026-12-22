@@ -14,9 +14,9 @@
 
 ```powershell
 az login
-pwsh.exe -NoProfile -File .\tools\estimate_inventory_appservice.ps1 -Environment dev
-pwsh.exe -NoProfile -File .\tools\estimate_inventory_appservice.ps1 -Environment stg
-pwsh.exe -NoProfile -File .\tools\estimate_inventory_appservice.ps1 -Environment prod
+pwsh.exe -NoProfile -File .\tools\survey\estimate_inventory_appservice.ps1 -Environment dev
+pwsh.exe -NoProfile -File .\tools\survey\estimate_inventory_appservice.ps1 -Environment stg
+pwsh.exe -NoProfile -File .\tools\survey\estimate_inventory_appservice.ps1 -Environment prod
 ```
 
 子管理グループの配下も含め、状態が`Enabled`のサブスクリプションを調べます。移行と同じく、すべてのリソースと、ストレージの子サービス・Redis Enterpriseの子データベースの診断設定を1件ずつ読みます。テスト環境では、診断設定を調べる件数1件あたり約0.23秒かかりました。

@@ -1,5 +1,5 @@
 ﻿#Requires -Version 7.0
-param([string]$Generator = (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/create_targets.ps1'))
+param([string]$Generator = (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/targets/create_targets.ps1'))
 $ErrorActionPreference = 'Stop'
 $checks = 0
 $scenarioCount = 7
@@ -416,7 +416,7 @@ try {
     # 配布時と同じ配置を一時フォルダに作り、出力先を省略したときの保存先を確かめる。
     $scenario = '既定の出力先'
     $temporaryRepository = Join-Path $scratch 'default-output'
-    $temporaryTools = Join-Path $temporaryRepository 'tools'
+    $temporaryTools = Join-Path $temporaryRepository 'tools/targets'
     $null = New-Item $temporaryTools -ItemType Directory -Force
     $temporaryGenerator = Join-Path $temporaryTools 'create_targets.ps1'
     Copy-Item $Generator $temporaryGenerator

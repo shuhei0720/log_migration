@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 param(
     [Parameter(Mandatory)][string]$Subscription,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated')
 )
 
 # ---
@@ -10,7 +10,7 @@ param(
 # CSVは読まない。AzureへはGETだけを送り、設定は変更しない。
 # ---
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../migration/common.ps1') -SkipCsv
+. (Join-Path $PSScriptRoot '../../migration/common.ps1') -SkipCsv
 $typeNames = [ordered]@{
     workspaceId = 'Log Analytics'
     storageAccountId = 'ストレージ'

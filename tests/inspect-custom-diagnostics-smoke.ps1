@@ -21,8 +21,8 @@ function Assert-InspectTest {
 # 試験用の作業フォルダを作る。common.ps1の写しの末尾に、Azure CLIとAzureへの通信を置き換える関数を加える。
 # 並列処理の各実行空間でも同じ応答を返すよう、応答はファイルから読み、要求は1件ずつファイルに残す。
 $root = Join-Path $scratch 'repo'
-$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools') -ItemType Directory
-Copy-Item (Join-Path $Repository 'tools/inspect_custom_diagnostics.ps1') (Join-Path $root 'tools')
+$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools/survey') -ItemType Directory
+Copy-Item (Join-Path $Repository 'tools/survey/inspect_custom_diagnostics.ps1') (Join-Path $root 'tools/survey')
 $common = (Get-Content (Join-Path $Repository 'migration/common.ps1') -Raw) -replace "(?m)^\`$targetWorkspaceId = '[^']*'", "`$targetWorkspaceId = '$law'"
 $mocks = @'
 
@@ -82,7 +82,7 @@ function Invoke-WebRequest {
 }
 '@
 [IO.File]::WriteAllText((Join-Path $root 'migration/common.ps1'), $common + $mocks, [Text.UTF8Encoding]::new($true))
-$tool = Join-Path $root 'tools/inspect_custom_diagnostics.ps1'
+$tool = Join-Path $root 'tools/survey/inspect_custom_diagnostics.ps1'
 $output = Join-Path $scratch 'generated'
 $env:INSPECT_FIXTURE = Join-Path $scratch 'fixture.json'
 $env:INSPECT_REQUESTS = Join-Path $scratch 'requests'

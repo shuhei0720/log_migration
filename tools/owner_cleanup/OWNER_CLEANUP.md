@@ -31,19 +31,19 @@ PowerShell 7を開き、受け取ったフォルダで実行します。複数�
 az login
 
 # 1. 削除する旧設定を確認する（読み取りだけ）。NGの行が、削除する旧設定。
-.\tools\owner_cleanup.ps1 -Action Check -SubscriptionIds '対象Sub ID'
+.\tools\owner_cleanup\owner_cleanup.ps1 -Action Check -SubscriptionIds '対象Sub ID'
 
 # 2. 旧設定に効くロックを記録して外す。ロックがなければ何もしない。
-.\tools\owner_cleanup.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
+.\tools\owner_cleanup\owner_cleanup.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
 
 # 3. 旧設定を削除する。
-.\tools\owner_cleanup.ps1 -Action Delete -SubscriptionIds '対象Sub ID'
+.\tools\owner_cleanup\owner_cleanup.ps1 -Action Delete -SubscriptionIds '対象Sub ID'
 
 # 4. 外したロックを、記録した設定で付け直す。
-.\tools\owner_cleanup.ps1 -Action Restore -SubscriptionIds '対象Sub ID'
+.\tools\owner_cleanup\owner_cleanup.ps1 -Action Restore -SubscriptionIds '対象Sub ID'
 
 # 5. 旧設定と、外したままのロックがないことを確認する。OKなら、基盤担当へ完了を連絡する。
-.\tools\owner_cleanup.ps1 -Action Check -SubscriptionIds '対象Sub ID'
+.\tools\owner_cleanup\owner_cleanup.ps1 -Action Check -SubscriptionIds '対象Sub ID'
 ```
 
 |`-Action`|内容|結果のCSV|

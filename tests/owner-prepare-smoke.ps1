@@ -11,7 +11,7 @@ $ast = [Management.Automation.Language.Parser]::ParseFile($canonicalTest, [ref]$
 $mainTry = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] })[0]
 $setupText = $ast.Extent.Text.Substring($ast.ParamBlock.Extent.EndOffset, $mainTry.Extent.StartOffset - $ast.ParamBlock.Extent.EndOffset)
 # 正本の試験の関数は、$Repositoryをmigrationフォルダとして使う。
-$tool = Join-Path $Repository 'tools/prepare_owner_cleanup.ps1'
+$tool = Join-Path $Repository 'tools/owner_cleanup/prepare_owner_cleanup.ps1'
 $Repository = Join-Path $Repository 'migration'
 . ([scriptblock]::Create($setupText))
 $checks = 0
@@ -59,9 +59,9 @@ function Reset-PrepareFixture {
     try { Reset-Fixture -Diagnostic 'Storage' -Vm $Vm -NoSources:$NoSources }
     finally { Set-Item function:Invoke-RestMethod ([scriptblock]::Create($definition)) }
     $root = $global:ProceduralFixture.Repository
-    $null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools') -ItemType Directory
+    $null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools/owner_cleanup') -ItemType Directory
     Copy-Item (Join-Path $root 'common.ps1') (Join-Path $root 'migration/common.ps1')
-    Copy-Item $tool (Join-Path $root 'tools')
+    Copy-Item $tool (Join-Path $root 'tools/owner_cleanup')
     $global:ProceduralFixture.Repository = Join-Path $root 'migration'
     Write-FixtureCsv
 }
@@ -76,7 +76,7 @@ function Invoke-Prepare {
     $output = Join-Path $global:ProceduralFixture.Repository 'generated'
     $csv = Join-Path $output "prepare_owner_$($Action.ToLowerInvariant())_dev.csv"
     Remove-Item $csv -ErrorAction SilentlyContinue
-    try { $null = & (Join-Path $global:ProceduralFixture.Repository '../tools/prepare_owner_cleanup.ps1') -Action $Action -OutputDirectory $output @selection 6> $null }
+    try { $null = & (Join-Path $global:ProceduralFixture.Repository '../tools/owner_cleanup/prepare_owner_cleanup.ps1') -Action $Action -OutputDirectory $output @selection 6> $null }
     catch { $script:failed = $true; $script:errorMessage = $_.Exception.Message }
     $script:rows = @(if (Test-Path $csv) { Import-Csv $csv })
 }

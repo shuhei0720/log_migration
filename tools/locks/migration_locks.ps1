@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('Remove', 'Restore', 'Check')][string]$Action,
     # 切り戻すサブスクリプションだけを扱う場合など、対象を選ぶ。省略すると、CSV（Remove）か記録（Restore・Check）の全サブスクリプションを扱う。
     [string[]]$SubscriptionIds,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated')
 )
 
 # ---
@@ -12,7 +12,7 @@ param(
 # ロックの記録はmigration/records/<環境>/locks/<Sub ID>.jsonに置く。記録がある間は「外している」状態とし、すべて戻したらrestored/へ移す。
 # ---
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../migration/common.ps1') -SkipCsv:($Action -ne 'Remove')
+. (Join-Path $PSScriptRoot '../../migration/common.ps1') -SkipCsv:($Action -ne 'Remove')
 $lockApiVersion = '2020-05-01'
 $lockDirectory = Join-Path $recordDirectory 'locks'
 $results = @()

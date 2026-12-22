@@ -1,12 +1,12 @@
 #Requires -Version 7.0
-param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated'))
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated'))
 
 # ---
 # 準備：移行スクリプトのcommon.ps1から、targets.csvの対象一覧（$targets）と、旧設定を集める処理（Get-MigrationPlan）を読み込む。
 # AzureへはGETだけを送り、拒否割り当てや設定は変更しない。
 # ---
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../migration/common.ps1')
+. (Join-Path $PSScriptRoot '../../migration/common.ps1')
 $columns = @('SubscriptionId', 'Result', 'DenyAssignmentName', 'DenyAssignmentId', 'Scope', 'DeniedActions', 'Example', 'Description', 'IsSystemProtected')
 $everyone = '00000000-0000-0000-0000-000000000000'
 $lockActions = @('Microsoft.Authorization/locks/delete', 'Microsoft.Authorization/locks/write')

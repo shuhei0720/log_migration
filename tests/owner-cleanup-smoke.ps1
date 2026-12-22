@@ -23,8 +23,8 @@ function Assert-OwnerTest {
 # 試験用の作業フォルダを作る。common.ps1の写しのparamの直後に、Azure CLIとAzureへの通信を置き換える関数を入れる。
 # 診断設定・関連付け・ロックの作成・削除は応答ファイルへ書き戻し、Azureと同じく後の要求に反映する。
 $root = Join-Path $scratch 'repo'
-$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools') -ItemType Directory
-Copy-Item (Join-Path $Repository 'tools/owner_cleanup.ps1') (Join-Path $root 'tools')
+$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools/owner_cleanup') -ItemType Directory
+Copy-Item (Join-Path $Repository 'tools/owner_cleanup/owner_cleanup.ps1') (Join-Path $root 'tools/owner_cleanup')
 $common = (Get-Content (Join-Path $Repository 'migration/common.ps1') -Raw) -replace "(?m)^\`$targetWorkspaceId = '[^']*'", "`$targetWorkspaceId = '$law'"
 $mocks = @'
 
@@ -145,7 +145,7 @@ function Invoke-WebRequest {
 '@
 $common = $common.Replace('param([switch]$SkipCsv)', "param([switch]`$SkipCsv)`n$mocks")
 [IO.File]::WriteAllText((Join-Path $root 'migration/common.ps1'), $common, [Text.UTF8Encoding]::new($true))
-$tool = Join-Path $root 'tools/owner_cleanup.ps1'
+$tool = Join-Path $root 'tools/owner_cleanup/owner_cleanup.ps1'
 $output = Join-Path $scratch 'generated'
 $recordDirectory = Join-Path $root 'migration/records/dev/owner'
 $env:OWNER_FIXTURE = Join-Path $scratch 'fixture.json'
