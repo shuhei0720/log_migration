@@ -8,6 +8,9 @@ param(
     [switch]$IncludeConditional,
     [switch]$IncludeAse,
     [string[]]$SkipTypes = @('microsoft.databricks/workspaces', 'microsoft.cache/redis'),
+    # 作る種類を選ぶ（例：'microsoft.storage/storageaccounts'）。省略すると、すべての種類を対象にする。
+    # 選んだ種類を作るのに必要なリソースは自動で加える。条件付きの種類は、IncludeConditionalも指定する。
+    [string[]]$Types = @(),
     [string]$AdminSshPublicKey = '',
     [string]$VmssSize = 'Standard_D2s_v4',
     [string]$PublisherEmail = 'fixture@example.invalid',
@@ -346,6 +349,11 @@ function Wait-Resource {
 # 配置先の一覧（bundles）は、サブスクリプションと地域の組。
 # ---
 if ($Action -in @('Plan', 'Deploy')){
+    # Typesに一覧にない種類があれば、書き間違いとして止める。
+    $unknownTypes = @($Types | Where-Object { $_ -notin $Template.metadata.fixtureTypes.resourceType })
+    if ($unknownTypes.Count){
+        throw ('Typesに一覧にない種類があります: ' + ($unknownTypes -join ', '))
+    }
     $keys = @()
     $skipped = @()
     foreach ($type in $Template.metadata.fixtureTypes){
@@ -353,6 +361,8 @@ if ($Action -in @('Plan', 'Deploy')){
             $type.skipReason
         }elseif ($type.resourceType -in $SkipTypes){
             'SkipTypesで省略'
+        }elseif ($Types.Count -and $type.resourceType -notin $Types){
+            'Typesで選んでいない'
         }elseif ($type.conditional -and -not $IncludeConditional){
             '条件付きリソースを省略'
         }elseif ($type.optionalSwitch -eq 'IncludeAse' -and -not $IncludeAse){

@@ -28,16 +28,17 @@ PowerShell 7と、Ownerとしてログイン済みのAzure CLIを使います。
 |VNetIntegrationSubnet|/26|
 |AzureFirewallSubnet|/26|
 
-ASE用にA側のProtectSubnetを`Microsoft.Web/hostingEnvironments`へ、Container Apps用にA側のVNetIntegrationSubnetを`Microsoft.App/environments`へ委任しておきます。スクリプトは既存VNet・サブネットを変更せず、NSGやルートテーブルも関連付けません。
+ASEを作る場合はA側のProtectSubnetを`Microsoft.Web/hostingEnvironments`へ、Container Appsを作る場合はA側のVNetIntegrationSubnetを`Microsoft.App/environments`へ委任しておきます。スクリプトは既存VNet・サブネットを変更せず、NSGやルートテーブルも関連付けません。
 
 ## 2. 作るリソースを選ぶ
 
-以下の実行例は、提示された56種類からASE・Azure Firewall・AKS・Application Gatewayなども含めて作る構成です。ストレージの4子サービス、Foundry子プロジェクト、SQL master、Web・Functionsのスロット、Redis子DBも取得します。
+テンプレートには56種類があります。以下の実行例は、移行の主な経路を確かめる種類だけを`Types`で選ぶプリセットです。ストレージの4子サービス、SQL master、Web・Functionsのスロット、VM・VMSSのDCR関連付けと、2つのサブスクリプション・4つの地域を含みます。選んだ種類を作るのに必要なリソースは自動で加わります。
 
-Code Signing・Bing・ExpressRouteは提供条件により省略します。Databricks・旧Redisも既定では作りません。以下の実行例では、この5種類を除外します。実際の作成一覧と省略理由は、Planが出す`plan.json`で確認します。
+すべての種類を作る場合は、`Types`を指定せず、`IncludeAse`も指定します。Code Signing・Bing・ExpressRouteは提供条件により、Databricks・旧Redisは`SkipTypes`の既定値により、どちらの場合も作りません。実際の作成一覧と省略理由は、Planが出す`plan.json`で確認します。
 
 |引数|指定する内容|
 |---|---|
+|`Types`|作る種類。省略するとすべての種類が対象。一覧にない種類を指定すると止まる。条件付きの種類（VMなど）は`IncludeConditional`も要る|
 |`SkipTypes`|指定した種類の単独リソースを省く。VM用NIC・OSディスクなどの付随リソースは作る。必要な依存先を省くと停止する|
 |`IncludeConditional`|有料・配置条件のあるリソースも含める|
 |`IncludeAse`|App Service Environment（ASE）を含める|
@@ -52,11 +53,25 @@ Code Signing・Bing・ExpressRouteは提供条件により省略します。Data
 ```powershell
 Set-Location .\test-environment
 $run = 'sample261119'
+# プリセット：作る種類
+$types = @(
+    'microsoft.storage/storageaccounts'          # Blob・File・Queue・Tableの子サービス
+    'microsoft.web/serverfarms'                  # App Serviceプラン
+    'microsoft.web/sites'                        # Webアプリと関数アプリ
+    'microsoft.web/sites/slots'                  # 両方のスロット
+    'microsoft.sql/servers'                      # SQLサーバーとmaster
+    'microsoft.sql/servers/databases'            # SQLデータベース
+    'microsoft.compute/virtualmachines'          # VM 2台。旧DCRの関連付け
+    'microsoft.compute/virtualmachinescalesets'  # VMSS 2つ。台数0
+    'microsoft.keyvault/vaults'
+    'microsoft.network/networksecuritygroups'
+    'microsoft.operationalinsights/workspaces'
+)
 $options = @{
     RunId = $run
     BudgetJPY = 10000
-    IncludeConditional = $true
-    IncludeAse = $true
+    Types = $types
+    IncludeConditional = $true                   # VMは条件付きの種類のため
     AdminSshPublicKey = (Get-Content -LiteralPath './fixture.pub' -Raw).Trim()
     LoadCount = 0
 }

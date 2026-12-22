@@ -1,6 +1,6 @@
 # テストケース
 
-[実行手順](INTEGRATION_TEST.md)の順に進め、判定を「未実施」から「OK」「NG」「対象なし」へ変えます。対象なしの場合は理由を残します。recordsは、使用中のrb1／n01内の`records/<環境>/<Sub ID>.json`です。
+[実行手順](INTEGRATION_TEST.md)の順に進め、判定を「未実施」から「OK」「NG」「対象なし」へ変えます。対象なしの場合は理由を残します。Planで選ばなかった種類に関する確認は「対象なし」とし、理由に「作成しない種類」と残します。recordsは、使用中のrb1／n01内の`records/<環境>/<Sub ID>.json`です。
 
 診断設定名は`setByAzurePlatformTeam`と表記します。common.ps1の`$newDiagnosticSettingName`を変更した場合は、その名前に読み替えます。`<run>`は手順の`$run`です。
 
@@ -21,8 +21,8 @@ Automationの除外一覧は、common.ps1の`AutomationAccountId`にある変数
 |---|---|---|
 |事前確認の結果CSV|両SubのResult列がOK|未実施|
 |SQLの作成先|Captureの `run-ledger.json` で `scopes` を開く。SQLサーバー、同じサーバーの `master` と `fixturedb` が1つ目のサブスクリプションにあり、`exists` がすべてtrue。`actualLocation` はPlanの `sqlLocations` に含まれる同じ地域|未実施|
-|[移行する旧設定](INTEGRATION_TEST.md#check-targets)|両Subに旧診断が各1件以上あり、一覧の各リソースIDは変更してよい対象。ASE・Azure Firewall・AKS・Application Gatewayなど、Planで選んだ各種類を一覧と照合した。一覧にない種類は理由を残し、未検証と記録する|未実施|
-|子リソースの対象有無|Storageの4子サービス、SQL master、Foundry子プロジェクト、Web・Functions各スロットのIDが一覧にある。非対応・旧設定なし・一覧にない種類は未検証と記録する|未実施|
+|[移行する旧設定](INTEGRATION_TEST.md#check-targets)|両Subに旧診断が各1件以上あり、一覧の各リソースIDは変更してよい対象。Planで選んだ各種類を一覧と照合した。一覧にない種類は理由を残し、未検証と記録する|未実施|
+|子リソースの対象有無|Planで選んだ種類の子リソース（Storageの4子サービス、SQL master、Web・Functions各スロット、Foundry子プロジェクトなど）のIDが一覧にある。非対応・旧設定なし・一覧にない種類は未検証と記録する|未実施|
 |作業前の設定の保存|旧DCR2本のID・収集条件・送信先ID、既存の適用除外の名前・対象・期限、Automation変数`ExcludedSubscriptionIds`の値、VNetのアドレス空間・サブネット範囲・委任・NSG・ルートテーブルを画面またはAPIのJSONで保存した|未実施|
 
 <a id="t02"></a>

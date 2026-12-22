@@ -6,7 +6,7 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 
 ```text
 migration/          本番で実行する移行スクリプト（正本）と使い方（README.md）
-  docs/             移行の補足資料（手動確認・作業後チェック・コード解説・App Serviceの検証結果）
+  docs/             移行の補足資料（手動確認・作業後チェック・コード解説・App Serviceの再起動）
 tools/              移行の前後で使う補助ツール。スクリプトと説明を用途ごとのフォルダにまとめる
   targets/          targets.csvの作成
   survey/           移行前の調査と、実行時間の見積り
@@ -34,7 +34,7 @@ tests/              Azureに接続しない自動テスト
 |[独自の診断設定の調査](tools/survey/CUSTOM_DIAGNOSTICS.md)|1つのサブスクリプションで、移行対象のリソースにある独自の診断設定の割合と送り先の種類を調べる|
 |[実行時間の見積り](tools/survey/ESTIMATE.md)|管理グループ配下の件数を、App ServiceのWebアプリのあり・なしに分けて読み取り、移行スクリプトの実行時間を見積もる|
 |[実行時間の見積り結果](tools/survey/ESTIMATE_RESULT.md)|dev・stg・prodをWebアプリのあり・なしに分けて求めた移行スクリプトの実行時間|
-|[App Serviceの再起動の検証結果](migration/docs/APP_SERVICE_RESTART.md)|診断設定の追加・削除でApp Serviceが再起動するか、移行作業への影響|
+|[診断設定の変更とApp Serviceの再起動](migration/docs/APP_SERVICE_RESTART.md)|診断設定の追加・削除でApp Serviceが再起動するか、移行作業への影響|
 
 ## ロックがある場合
 
@@ -50,6 +50,6 @@ tests/              Azureに接続しない自動テスト
 
 |資料|用途|
 |---|---|
-|[テスト環境の作成](test-environment/README.md)|既存VNetと会社ポリシーを使い、移行テスト用のリソースを作る|
+|[テスト環境の作成](test-environment/README.md)|既存VNetと会社ポリシーを使い、移行テスト用のリソースを種類を選んで作る|
 |[2サブスクリプションでの総合テスト手順](test-environment/INTEGRATION_TEST.md)|正常系と、複製後・旧設定削除後の切り戻しを確認する|
 |`tests/`|Azureへの通信を試験用の応答に置き換えて、コードを検証する|

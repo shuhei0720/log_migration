@@ -7,7 +7,7 @@ param(
 
 # ---
 # 準備：環境ごとの管理グループ・移行元ワークスペース・旧DCRを指定する。
-# 管理グループと旧DCRはmigration/common.ps1と同じ値。prod・stgの移行元ワークスペースは、devと同じ命名で推定した値。
+# 管理グループ・旧DCR・移行元ワークスペースは、migration/common.ps1で各環境に指定する値と同じ。
 # ---
 $environmentSettings = @{
     dev = @{

@@ -36,20 +36,34 @@ if ($LASTEXITCODE -ne 0) { throw 'Azureへログインできませんでした�
 
 ## 2. テスト用リソースを1回作る
 
-ASE・Firewall・AKS・Application Gateway・Container Appsなども含む、デプロイスクリプトの広い構成を使います。Storageの4子サービス、SQL master、Foundry子プロジェクト、Web・Functionsのスロットも確認します。
+移行の主な経路を確かめる種類だけを作ります。下の`$types`がプリセットです。Storageの4子サービス、SQL master、Web・Functionsのスロット、VM・VMSSの旧DCR関連付けと、2つのサブスクリプション・4つの地域を含みます。
+
+種類を足す・減らす場合は、`$types`を書き換えます。選んだ種類に必要なリソース（VMSS用のVNetなど）は自動で加わります。すべての種類を作る場合は、`Types`の行を消し、`IncludeAse = $true`を加えます。
 
 VM作成用の公開鍵は、次のコマンドが `test-environment/fixture.pub` から読み込みます。鍵の準備や入力は不要です。
 
-合意済みの除外は変えません。Code Signing・Bing・ExpressRouteは提供条件により省略し、Databricks・旧Redisもスクリプトの既定値で除外します。実際の作成対象と省略理由を、Planの一覧で確認します。
-
 ```powershell
 $fixture = Join-Path $repo 'test-environment/resource_types_fixture.ps1'
+# プリセット：作る種類
+$types = @(
+    'microsoft.storage/storageaccounts'          # Blob・File・Queue・Tableの子サービス
+    'microsoft.web/serverfarms'                  # App Serviceプラン
+    'microsoft.web/sites'                        # Webアプリと関数アプリ
+    'microsoft.web/sites/slots'                  # 両方のスロット
+    'microsoft.sql/servers'                      # SQLサーバーとmaster
+    'microsoft.sql/servers/databases'            # SQLデータベース
+    'microsoft.compute/virtualmachines'          # VM 2台。旧DCRの関連付け
+    'microsoft.compute/virtualmachinescalesets'  # VMSS 2つ。台数0
+    'microsoft.keyvault/vaults'
+    'microsoft.network/networksecuritygroups'
+    'microsoft.operationalinsights/workspaces'
+)
 $options = @{
     RunId = $run
     RunRoot = $fixtureRunRoot
     BudgetJPY = [decimal](Read-Host 'この試験の計画予算（円、正の数）')
-    IncludeConditional = $true
-    IncludeAse = $true
+    Types = $types
+    IncludeConditional = $true                   # VMは条件付きの種類のため
     AdminSshPublicKey = (Get-Content -LiteralPath (Join-Path $repo 'test-environment/fixture.pub') -Raw).Trim()
     VmssSize = 'Standard_D2as_v7'      # 2つ目のVNetと同じ地域で使うVMSSのサイズ
     LoadCount = 0
@@ -63,7 +77,7 @@ $plan.resources | Sort-Object bundle, resourceType |
 $plan.skipped | Format-Table resourceType, reason -AutoSize
 ```
 
-作成件数・種類・地域はPlanの一覧で確認します。ASE・Firewall・AKS・Application Gatewayなどが含まれ、省略は上記5種類だけであることを確かめます。Planは料金を計算しないため、一覧にあるSKU・台数と予定時間をAzure料金計算ツールで見積もります。VMSSはStandard_D2as_v7を選び、台数は0です。`BudgetJPY`は計画額で、課金の停止上限ではありません。
+作成件数・種類・地域はPlanの一覧で確認します。プリセットでは18件（1つ目のSubにLog Analytics 2つ・Storage・SQLサーバーとDB・Key Vault・VM 2台とNIC、2つ目のSubにNSG・VMSS 2つ・App Serviceプラン・Webアプリと関数アプリ・各スロット）です。`$types`にない種類は、`skipped`に「Typesで選んでいない」と出ます。Planは料金を計算しないため、一覧にあるSKU・台数と予定時間をAzure料金計算ツールで見積もります。VMSSはStandard_D2as_v7を選び、台数は0です。`BudgetJPY`は計画額で、課金の停止上限ではありません。
 
 Planの画面には、SQLの候補地域が試す順に表示されます。Deployは1つ目のサブスクリプションでSQLサーバーと `fixturedb` を先に作ります。Azureが地域制限を返した場合はSQLだけを次の候補地域で試します。Storageなど、他のリソースはPlanの配置先に作ります。
 
@@ -85,7 +99,7 @@ $ledger.scopes | Group-Object actualStatus | Select-Object Name, Count
 
 次の `Deploy` が2つのグループを作ります。前回の作業フォルダには実行記録を残してください。
 
-1. **前回のFirewallを確認する。** Azureポータルで、2つ目のVNetがあるリソースグループの「デプロイ」を開きます。`fx-<前回のRunId>-firewall` が実行中なら、終了後にリソースの一覧を確認します。前回の `run-ledger.json` の `ownedExternalResources` にあるIDと、リソースの `fixtureRunId` タグが一致するものだけを、Firewall本体 → 専用パブリックIP → Firewallポリシーの順に削除します。VNetとそのグループは残します。AKSなどの管理用グループが残っている場合も、今回のテスト用と確認できたものだけを[片付けます](#6-片付ける)。
+1. **前回Firewallを作った場合は、Firewallを確認する。** Azureポータルで、2つ目のVNetがあるリソースグループの「デプロイ」を開きます。`fx-<前回のRunId>-firewall` が実行中なら、終了後にリソースの一覧を確認します。前回の `run-ledger.json` の `ownedExternalResources` にあるIDと、リソースの `fixtureRunId` タグが一致するものだけを、Firewall本体 → 専用パブリックIP → Firewallポリシーの順に削除します。VNetとそのグループは残します。AKSなどの管理用グループが残っている場合も、今回のテスト用と確認できたものだけを[片付けます](#6-片付ける)。
 2. **テスト用の2ファイルを揃える。** 更新前のPS1先頭にある `$SubscriptionIds`、`$ExistingVnetIds`、`$Locations` の値を控えます。GitHubの同じ版の [resource_types_fixture.ps1](resource_types_fixture.ps1) と [resource_types.arm.json](resource_types.arm.json) を手元の `test-environment` に置き、控えた3つの値をPS1に転記します。
 3. **新しい実行IDで手順1・2を行う。** `$run` に未使用の値を指定します。SQLが地域制限で失敗していた場合も、前回の `A-R3` の値を使います。DeployがSQLの候補地域を順に試し、Private Endpoint用の `Microsoft.Storage` も2つ目のサブスクリプションで登録します。DeployとCaptureが完了したら移行テストへ進みます。
 
@@ -245,7 +259,7 @@ T06がOKになったら、グループを削除する前に、今回新しく作
 
 対象ごとに `az monitor log-analytics workspace delete --subscription <Sub ID> --resource-group <今回のRG> --workspace-name <今回新設したLAW> --force true --yes` を実行します。各実行後に`$LASTEXITCODE`が0、対象のリソースIDへのGETが404であることを確認します。`az monitor log-analytics workspace list-deleted-workspaces --subscription <Sub ID> --output json` にも対象がないことを確認します。
 
-Firewall本体・専用Public IP・Firewall Policyの3件は、既存のB側VNetと同じグループにあります。`run-ledger.json`の`ownedExternalResources`にあるIDと`fixtureRunId`タグが今回のRunIdに一致することを確認し、Firewall本体→専用Public IP→Firewall Policyの順で個別に削除します。既存VNetのグループ全体は削除しません。外部deploymentの履歴は、同じ記録の`deployments`で`external=true`のIDを確認します。
+Firewallを作った場合、Firewall本体・専用Public IP・Firewall Policyの3件は、既存のB側VNetと同じグループにあります。`run-ledger.json`の`ownedExternalResources`にあるIDと`fixtureRunId`タグが今回のRunIdに一致することを確認し、Firewall本体→専用Public IP→Firewall Policyの順で個別に削除します。既存VNetのグループ全体は削除しません。外部deploymentの履歴は、同じ記録の`deployments`で`external=true`のIDを確認します。
 
 続いて、今回作成したテスト用の`fx-$run-a`・`fx-$run-b`を削除し、ログ送信を止めます。AKS・Container Appsなどの管理用グループが残った場合は、`run-ledger.json`の`managedGroups`で今回新設したIDと確認してから削除します。作業前からあったグループは残します。AKS用に既存サブネットへ付けたロールの扱いは、[作成手順の後片付け](README.md#途中で失敗した場合と後片付け)を確認します。
 
