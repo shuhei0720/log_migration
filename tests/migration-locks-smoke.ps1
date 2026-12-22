@@ -26,8 +26,8 @@ function Assert-LockTest {
 # 試験用の作業フォルダを作る。common.ps1の写しのparamの直後に、Azure CLIとAzureへの通信を置き換える関数を入れる。
 # ロックの作成・削除は応答ファイルへ書き戻し、Azureと同じく後の要求に反映する。
 $root = Join-Path $scratch 'repo'
-$null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools/locks') -ItemType Directory
-Copy-Item (Join-Path $Repository 'tools/locks/migration_locks.ps1') (Join-Path $root 'tools/locks')
+$null = New-Item (Join-Path $root 'migration/locks') -ItemType Directory
+Copy-Item (Join-Path $Repository 'migration/locks/migration_locks.ps1') (Join-Path $root 'migration/locks')
 $common = (Get-Content (Join-Path $Repository 'migration/common.ps1') -Raw) -replace "(?m)^\`$targetWorkspaceId = '[^']*'", "`$targetWorkspaceId = '$law'"
 $mocks = @'
 
@@ -130,7 +130,7 @@ $destination = 'rg-lm-dev-monitor-01'
     "$subB,$destination,,log-lm-dev-archive-01,Log,Log"
     "$subC,$destination,,log-lm-dev-archive-01,Log,Log"
 ) | Set-Content (Join-Path $root 'migration/targets.csv') -Encoding utf8BOM
-$tool = Join-Path $root 'tools/locks/migration_locks.ps1'
+$tool = Join-Path $root 'migration/locks/migration_locks.ps1'
 $output = Join-Path $scratch 'generated'
 $lockRecord = Join-Path $root "migration/records/dev/locks/$subA.json"
 $env:LOCK_FIXTURE = Join-Path $scratch 'fixture.json'

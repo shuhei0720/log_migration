@@ -1,6 +1,6 @@
 # 利用者削除のテストケース
 
-[基盤側の事前準備](../tools/owner_prepare/README.md)と[利用者の削除](../tools/owner_cleanup/README.md)のツールを、2つのサブスクリプションで確認する。基盤側が事前準備し、利用者がロックを外して既存のログ設定を削除する。
+[基盤側の事前準備](../migration/owner_prepare/README.md)と[利用者の削除](../migration/owner_cleanup/README.md)のツールを、2つのサブスクリプションで確認する。基盤側が事前準備し、利用者がロックを外して既存のログ設定を削除する。
 
 ## テストケース
 
@@ -28,7 +28,7 @@
 
 `common.ps1`と`targets.csv`は、テスト用に固定したものをそのまま使う。
 
-基盤側のツール（`tools/owner_prepare/prepare_owner_cleanup.ps1`）は、リポジトリのルートから実行する。利用者のツールは、利用者役でAzure portalにサインインし、PowerShellのCloud Shellへ`owner_cleanup.ps1`だけを置いて実行する（[ツールを置く](../tools/owner_cleanup/README.md#ツールを置く)）。`-SubscriptionIds`には両SubのIDを指定する。
+基盤側のツール（`migration/owner_prepare/prepare_owner_cleanup.ps1`）は、リポジトリのルートから実行する。利用者のツールは、利用者役でAzure portalにサインインし、PowerShellのCloud Shellへ`owner_cleanup.ps1`だけを置いて実行する（[ツールを置く](../migration/owner_cleanup/README.md#ツールを置く)）。`-SubscriptionIds`には両SubのIDを指定する。
 
 次の条件がそろっていることを確かめる。
 

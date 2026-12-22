@@ -1,6 +1,6 @@
 # 利用者が削除する場合の事前準備（案3）
 
-[prepare_owner_cleanup.ps1](prepare_owner_cleanup.ps1)は、[対応案](../locks/LOCK_OPTIONS.md)の案3で使う基盤側のツールです。利用者が既存のログ設定を削除する前に、基盤側で準備します。
+[prepare_owner_cleanup.ps1](prepare_owner_cleanup.ps1)は、[対応案](../../tools/locks/LOCK_OPTIONS.md)の案3で使う基盤側のツールです。利用者が既存のログ設定を削除する前に、基盤側で準備します。
 
 |作るもの|内容|
 |---|---|
@@ -19,13 +19,13 @@
 az login
 
 # 事前準備。結果がすべてOKなら、利用者へ削除を依頼する。
-pwsh.exe -NoProfile -File .\tools\owner_prepare\prepare_owner_cleanup.ps1 -Action Prepare
+pwsh.exe -NoProfile -File .\migration\owner_prepare\prepare_owner_cleanup.ps1 -Action Prepare
 
 # 利用者から完了の連絡を受けたら、旧設定が残っていないか確認する（読み取りだけ）。
-pwsh.exe -NoProfile -File .\tools\owner_prepare\prepare_owner_cleanup.ps1 -Action Check
+pwsh.exe -NoProfile -File .\migration\owner_prepare\prepare_owner_cleanup.ps1 -Action Check
 ```
 
-一部のサブスクリプションだけ扱う場合は、PowerShell 7から`.\tools\owner_prepare\prepare_owner_cleanup.ps1 -Action Prepare -SubscriptionIds 'Sub ID 1', 'Sub ID 2'`のように指定します。
+一部のサブスクリプションだけ扱う場合は、PowerShell 7から`.\migration\owner_prepare\prepare_owner_cleanup.ps1 -Action Prepare -SubscriptionIds 'Sub ID 1', 'Sub ID 2'`のように指定します。
 
 |`-Action`|内容|結果のCSV|
 |---|---|---|
@@ -44,6 +44,6 @@ pwsh.exe -NoProfile -File .\tools\owner_prepare\prepare_owner_cleanup.ps1 -Actio
 
 ## 利用者へ渡すもの
 
-`tools/owner_cleanup/`フォルダ（`owner_cleanup.ps1`と手順の`README.md`）だけを渡します。利用者はCloud Shellで実行し、設定を変える必要はありません。
+`migration/owner_cleanup/`フォルダ（`owner_cleanup.ps1`と手順の`README.md`）だけを渡します。利用者はCloud Shellで実行し、設定を変える必要はありません。
 
 `owner_cleanup.ps1`は、3環境の移行元のLog Analytics・旧DCR・ポリシーの割り当てを持ち、サブスクリプション名に入った環境名（`prod`・`stg`・`dev`、devは`sand`の場合もある）から環境を決めます。名前に環境名がない、または2つ以上ある場合は止まります。移行元・旧DCR・割り当てを変える場合は、`common.ps1`と`owner_cleanup.ps1`の両方を直します。

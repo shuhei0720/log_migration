@@ -22,7 +22,7 @@ function Assert-OwnerTest {
 
 # 利用者へ渡すのと同じく、ツールだけを置いたフォルダを作る。ツールの写しのparamの直後に、Azure CLIとAzureへの通信を置き換える関数を入れる。
 # 診断設定・関連付け・ロックの作成・削除は応答ファイルへ書き戻し、Azureと同じく後の要求に反映する。
-$source = Get-Content (Join-Path $Repository 'tools/owner_cleanup/owner_cleanup.ps1') -Raw
+$source = Get-Content (Join-Path $Repository 'migration/owner_cleanup/owner_cleanup.ps1') -Raw
 $folder = Join-Path $scratch 'owner_cleanup'
 $null = New-Item $folder -ItemType Directory
 $code = $source -replace "(?m)^(\s+WorkspaceId = )'[^']*log-hub-sand-collection-01'", "`$1'$law'"
@@ -319,7 +319,7 @@ try {
         $assigned
     }
     $canonical = & $read $commonPath @('targetWorkspaceId', 'environment', 'environmentSettings')
-    $embedded = (& $read (Join-Path $Repository 'tools/owner_cleanup/owner_cleanup.ps1') @('environmentSettings')).environmentSettings
+    $embedded = (& $read (Join-Path $Repository 'migration/owner_cleanup/owner_cleanup.ps1') @('environmentSettings')).environmentSettings
     Assert-OwnerTest ($embedded[$canonical.environment].WorkspaceId -eq $canonical.targetWorkspaceId) '移行元が移行スクリプトと違います。'
     foreach ($name in @('prod', 'stg', 'dev')) {
         foreach ($key in @('HubSubscriptionId', 'ResourceGroup', 'DcrNames', 'Assignments')) {

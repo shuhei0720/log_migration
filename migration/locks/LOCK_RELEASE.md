@@ -1,6 +1,6 @@
 # 作業中だけロックを外す
 
-[migration_locks.ps1](migration_locks.ps1)は、[対応案](LOCK_OPTIONS.md)の案2のツールです。移行の作業の最初に削除ロック（`CanNotDelete`）と読み取り専用ロック（`ReadOnly`）を記録して外し、作業の最後に記録した設定で付け直します。正本（`migration/`）は変更しません。
+[migration_locks.ps1](migration_locks.ps1)は、[対応案](../../tools/locks/LOCK_OPTIONS.md)の案2のツールです。移行の作業の最初に削除ロック（`CanNotDelete`）と読み取り専用ロック（`ReadOnly`）を記録して外し、作業の最後に記録した設定で付け直します。移行スクリプトは変更しません。
 
 ## 実行する
 
@@ -10,7 +10,7 @@
 az login
 
 # 最初に、ロックを記録して外す。
-pwsh.exe -NoProfile -File .\tools\locks\migration_locks.ps1 -Action Remove
+pwsh.exe -NoProfile -File .\migration\locks\migration_locks.ps1 -Action Remove
 
 # 正本の手順どおりに実行する。
 pwsh.exe -NoProfile -File .\migration\precheck.ps1
@@ -19,8 +19,8 @@ pwsh.exe -NoProfile -File .\migration\step2_verify.ps1
 pwsh.exe -NoProfile -File .\migration\step3_delete.ps1
 
 # 最後に、記録した設定でロックを付け直し、戻し忘れがないか確かめる。
-pwsh.exe -NoProfile -File .\tools\locks\migration_locks.ps1 -Action Restore
-pwsh.exe -NoProfile -File .\tools\locks\migration_locks.ps1 -Action Check
+pwsh.exe -NoProfile -File .\migration\locks\migration_locks.ps1 -Action Restore
+pwsh.exe -NoProfile -File .\migration\locks\migration_locks.ps1 -Action Check
 
 # 移行後の設定全体を確認する。読み取りだけのため、ロックを戻した後に実行できる。
 pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
@@ -30,11 +30,11 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 
 ```powershell
 # PowerShell 7から実行する。複数のSubは'Sub ID 1', 'Sub ID 2'のように指定する。
-.\tools\locks\migration_locks.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
+.\migration\locks\migration_locks.ps1 -Action Remove -SubscriptionIds '対象Sub ID'
 .\migration\rollback.ps1 -SubscriptionIds '対象Sub ID'
 .\migration\rollback_check.ps1 -SubscriptionIds '対象Sub ID'
-.\tools\locks\migration_locks.ps1 -Action Restore -SubscriptionIds '対象Sub ID'
-.\tools\locks\migration_locks.ps1 -Action Check
+.\migration\locks\migration_locks.ps1 -Action Restore -SubscriptionIds '対象Sub ID'
+.\migration\locks\migration_locks.ps1 -Action Check
 ```
 
 |`-Action`|内容|結果のCSV|
@@ -63,6 +63,6 @@ pwsh.exe -NoProfile -File .\migration\step4_final_check.ps1
 ## 注意すること
 
 - 外している間は、ロックの場所（リソースグループやサブスクリプション全体）のリソースを削除できます。読み取り専用ロックの場合は、変更もできます。サブスクリプション全体のロックを外した場合は、結果に表示します。
-- Azure Backupやポリシーなどで、作業中にロックが付け直されることがあります。先に[ロックの調査](LOCKS.md)の`Recreate`列を確認します。付け直された場合、正本の手順はロックでNGになるため、もう一度`Remove`を実行してから続けます。
-- 拒否割り当ては、このツールでは外せません。先に[拒否割り当ての調査](LOCKS.md)で確認します。
+- Azure Backupやポリシーなどで、作業中にロックが付け直されることがあります。先に[ロックの調査](../../tools/locks/LOCKS.md)の`Recreate`列を確認します。付け直された場合、正本の手順はロックでNGになるため、もう一度`Remove`を実行してから続けます。
+- 拒否割り当ては、このツールでは外せません。先に[拒否割り当ての調査](../../tools/locks/LOCKS.md)で確認します。
 - ロックの一覧は、外した・戻した直後に古い内容を返すことがあります。`Remove`の直後の事前確認で、外したロックがNGに出た場合は、少し待ってから再実行します。
