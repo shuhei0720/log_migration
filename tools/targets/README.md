@@ -72,6 +72,23 @@ pwsh.exe -NoProfile -File .\tools\targets\convert_subscription_names.ps1
 - 一覧にないIDがある場合も、何も書き出さずに停止します。対象のテナントへ`az login`し直してください。ログイン後に作成・名前変更したサブスクリプションも、ログインし直すと反映されます。
 - 同じ名前のサブスクリプションが複数ある場合は警告します。移行スクリプトは名前から1つに決められないため、その名前のCSVは`targets.csv`に使えません。IDのCSVを使ってください。
 
+## 通知用の一覧を作る
+
+[make_notice_list.ps1](make_notice_list.ps1)は、convert_subscription_names.ps1が作った`-names.csv`を読み、日程・サブスクリプション名・リソースグループ・ストレージ・ログアナの5列の一覧（`notice-list.csv`）を1つ作ります。Excelで開いてすべてコピーし、[全体通知の文面](NOTICE_SCHEDULE.md)の「＜貼り付け＞」へ貼ります。Azureへは接続しません。
+
+```powershell
+pwsh.exe -NoProfile -File .\tools\targets\make_notice_list.ps1
+```
+
+`-names.csv`を別のフォルダへ移した場合は、`-Directory`にそのフォルダを指定します。日程とCSVの割り当ては、スクリプトの先頭の`$schedule`に書いています。本番のWebアプリなしは、`targets-prod-names.csv`の先頭から43件を1回目、44件目以降を2回目にします。分け方を変える場合は`Last`・`First`を直します。
+
+次の場合は、一覧を書き出さずに停止します。
+
+- 割り当てたCSVがない、または`SubscriptionName`・`ResourceGroup`・`StorageAccount`・`WorkspaceName`列がない。
+- 割り当てていない`-names.csv`に行がある（通知から漏れるため）。見出しだけなら続けます。
+- 本番を分ける範囲に抜け・重なりがある、または件数が足りない。
+- 同じサブスクリプションが2つの日程にある。
+
 ## 移行先へ設定する値
 
 ストレージの地域・保持期間・アクセス制御と、Log Analyticsの設定値は、[移行スクリプトの使い方](../../migration/README.md#step1元の設定を残し新しい送信設定を作る)を参照してください。CSV作成スクリプトは名前と送信先の指定を作り、Azureの設定は変更しません。
