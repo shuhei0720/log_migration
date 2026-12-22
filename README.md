@@ -8,7 +8,7 @@ Azureの診断設定とVM・VMSSのログ送信先を移行します。実行す
 migration/          本番で実行する移行スクリプト（正本）と使い方（README.md）
   docs/             移行の補足資料（手動確認・作業後チェック・コード解説・App Serviceの再起動）
 tools/              移行の前後で使う補助ツール。スクリプトと説明を用途ごとのフォルダにまとめる
-  targets/          targets.csvの作成
+  targets/          targets.csvの作成と、作業日程の通知
   survey/           移行前の調査と、実行時間の見積り
   locks/            ロックがある場合の対応案・調査・作業中だけ外すツール
   owner_prepare/    案3：利用者が既存のログ設定を削除する前の、基盤側の事前準備
@@ -31,6 +31,7 @@ tests/              Azureに接続しない自動テスト
 |資料|用途|
 |---|---|
 |[環境別CSVの作成](tools/targets/README.md)|管理グループとalert用リソースグループから、移行先の名前を作る|
+|[既存利用者への作業日程の通知](tools/targets/NOTICE_SCHEDULE.md)|作業日時ごとの対象と、作成するストレージアカウント・Log Analyticsの名前を通知する|
 |[独自の診断設定の調査](tools/survey/CUSTOM_DIAGNOSTICS.md)|1つのサブスクリプションで、移行対象のリソースにある独自の診断設定の割合と送り先の種類を調べる|
 |[実行時間の見積り](tools/survey/ESTIMATE.md)|管理グループ配下の件数を、App ServiceのWebアプリのあり・なしに分けて読み取り、移行スクリプトの実行時間を見積もる|
 |[実行時間の見積り結果](tools/survey/ESTIMATE_RESULT.md)|dev・stg・prodをWebアプリのあり・なしに分けて求めた移行スクリプトの実行時間|
