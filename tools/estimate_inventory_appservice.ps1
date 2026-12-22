@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-# estimate_inventory.ps1と同じ調査を行い、App ServiceのWebアプリがあるサブスクリプションとないサブスクリプションに分けて集計する。
+# 管理グループ配下を調べ、実行時間の見積りに使う件数を、全体と、App ServiceのWebアプリがあるサブスクリプション・ないサブスクリプションに分けて集計する。
 param(
     [Parameter(Mandatory)][ValidateSet('dev', 'stg', 'prod')][string]$Environment,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../migration/generated')

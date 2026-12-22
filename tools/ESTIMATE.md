@@ -1,6 +1,6 @@
 # 移行スクリプトの実行時間を見積もる
 
-[estimate_inventory.ps1](estimate_inventory.ps1)は、指定した環境の管理グループ配下を調べ、実行時間の見積りに使う件数を表示します。AzureへはGETだけを送り、リソースや設定は変更しません。PCでは出力用のフォルダとCSVを作り、同じ環境の前回のCSVだけを置き換えます。`migration/common.ps1`などほかのファイルは読み込まないため、このファイルだけをコピーしても実行できます。
+[estimate_inventory_appservice.ps1](estimate_inventory_appservice.ps1)は、指定した環境の管理グループ配下を調べ、実行時間の見積りに使う件数を表示します。件数は、全体と、App ServiceのWebアプリのあり・なしに分けて出します。AzureへはGETだけを送り、リソースや設定は変更しません。PCでは出力用のフォルダとCSVを作り、同じ環境の前回のCSVだけを置き換えます。`migration/common.ps1`などほかのファイルは読み込まないため、このファイルだけをコピーしても実行できます。
 
 ## 1. 先頭の設定を確認する
 
@@ -14,20 +14,21 @@
 
 ```powershell
 az login
-pwsh.exe -NoProfile -File .\tools\estimate_inventory.ps1 -Environment dev
-pwsh.exe -NoProfile -File .\tools\estimate_inventory.ps1 -Environment stg
-pwsh.exe -NoProfile -File .\tools\estimate_inventory.ps1 -Environment prod
+pwsh.exe -NoProfile -File .\tools\estimate_inventory_appservice.ps1 -Environment dev
+pwsh.exe -NoProfile -File .\tools\estimate_inventory_appservice.ps1 -Environment stg
+pwsh.exe -NoProfile -File .\tools\estimate_inventory_appservice.ps1 -Environment prod
 ```
 
 子管理グループの配下も含め、状態が`Enabled`のサブスクリプションを調べます。移行と同じく、すべてのリソースと、ストレージの子サービス・Redis Enterpriseの子データベースの診断設定を1件ずつ読みます。テスト環境では、診断設定を調べる件数1件あたり約0.23秒かかりました。
 
 ## 3. 表示された数字を送る
 
-最後に、環境ごとに次の11行が表示されます。この数字を環境ごとに送ってください。
+最後に、環境ごとに次の12行が表示されます。「この環境の調査秒数」以外の行は、全体・App Serviceなし・App Serviceありの順に、3つの数字を「/」で区切って表示します。この表示を環境ごとに送ってください。
 
 |表示|内容|
 |---|---|
 |サブスクリプション数|調べたサブスクリプションの数|
+|App ServiceのWebアプリ数|App ServiceのWebアプリの数。関数アプリ・Logic Apps（Standard）と、アプリのないApp Serviceプランは数えない|
 |リソース数|サブスクリプション内のリソースの合計|
 |診断設定を調べる件数|リソースに、ストレージの子サービスとRedis Enterpriseの子データベースを加えた数|
 |旧診断設定のあるリソース数|移行元ワークスペースへ送る診断設定があるリソースの数|
@@ -39,7 +40,7 @@ pwsh.exe -NoProfile -File .\tools\estimate_inventory.ps1 -Environment prod
 |調べられなかった件数|診断設定やリソース一覧を取得できなかった件数|
 |この環境の調査秒数|この環境を調べるのにかかった秒数。会社の環境とテスト環境の速さの違いを補正するのに使う|
 
-サブスクリプションごとの内訳は`migration/generated/estimate-<環境>.csv`に出力します。このフォルダはGitへ登録しません。
+App Serviceありは、Webアプリが1つ以上あるサブスクリプションです。サブスクリプションごとの内訳は`migration/generated/estimate-appservice-<環境>.csv`に出力し、`WebApps`列にWebアプリの数を出します。このフォルダはGitへ登録しません。
 
 次の警告が出た場合は、内容を確認してから数字を送ってください。
 
@@ -49,7 +50,7 @@ pwsh.exe -NoProfile -File .\tools\estimate_inventory.ps1 -Environment prod
 
 ## 4. 見積りの計算式
 
-各スクリプトは`targets.csv`のサブスクリプションを1つずつ順に処理するため、実行時間は環境の合計の数字から次の式で求めます。CSVを分けて実行する場合は、分けたサブスクリプションの数字で計算します。check_delivery.ps1は使わないため含めません。
+各スクリプトは`targets.csv`のサブスクリプションを1つずつ順に処理するため、実行時間は次の式で求めます。App Serviceなし・ありでCSVを分けて実行する場合は、それぞれの数字を入れます。check_delivery.ps1は使わないため含めません。
 
 ```text
 秒数 = Sub × サブスクリプション数
@@ -70,9 +71,9 @@ pwsh.exe -NoProfile -File .\tools\estimate_inventory.ps1 -Environment prod
 
 単位は秒です。step3は最初にstep2と同じ確認を行い、その時間を含みます。台数の係数は、旧DCRが2つとも関連付けられたVM・VMSSで測った値です。1つのサブスクリプションにかかる時間は、そのサブスクリプションの数字で同じ式から求めます。最も長いサブスクリプションの目安には「最大のSubの調べる件数」を使います。
 
-会社の環境でAzureの応答が遅い場合は、調査の項が長くなります。「この環境の調査秒数」を「診断設定を調べる件数」で割った値と0.23秒との比を、調査の項に掛けて補正します。設定の作成・削除は、Azure側の処理時間が大半のため補正しません。
+会社の環境でAzureの応答が遅い場合は、調査の項が長くなります。「この環境の調査秒数」を全体の「診断設定を調べる件数」で割った値と0.23秒との比を、調査の項に掛けて補正します。設定の作成・削除は、Azure側の処理時間が大半のため補正しません。
 
-移行の作業時間は、各スクリプトの秒数の合計に、step2とstep3の間の待機90分を加えたものです。待機は、step2で作った新しい診断設定のデータ取り込みが始まるのを待つ時間です。
+移行の作業時間は、各スクリプトの秒数の合計に、step2とstep3の間の待機90分を加えたものです。待機は、step2で作った新しい診断設定のデータ取り込みが始まるのを待つ時間です。CSVを分けて実行する場合は、待機をそれぞれに加えます。
 
 ## 5. 測定の条件と結果
 
