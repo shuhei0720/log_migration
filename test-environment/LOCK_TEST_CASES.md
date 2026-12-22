@@ -45,13 +45,7 @@
 
 テスト用リソースは、[総合テスト手順](INTEGRATION_TEST.md)の1・2で、プリセットのまま作ります。両Subに旧設定がある状態から始めます。
 
-ツールは、リポジトリの`migration/common.ps1`と`migration/targets.csv`を使い、リポジトリのルートから[各ツールの手順](../tools/locks/LOCK_RELEASE.md)どおりに実行します。`common.ps1`は総合テストと同じ6変数を指定します。`targets.csv`は次の2行にします。保存先の名前は、総合テストで使っていない名前にします。
-
-```text
-SubscriptionName,ResourceGroup,StorageAccount,WorkspaceName,LogDestination,VmLogDestination
-<Sub1のID>,rg-lm-<run>-lk-a,lm<run>jpelka,log-<run>-lk-a,Log,Log
-<Sub2のID>,rg-lm-<run>-lk-b,lm<run>jpelkb,log-<run>-lk-b,Storage,Log
-```
+`common.ps1`と`targets.csv`は、テスト用に固定したものをそのまま使います。ツールは、リポジトリのルートから[各ツールの手順](../tools/locks/LOCK_RELEASE.md)どおりに実行します。
 
 利用者削除のテストは、次の条件がそろっている場合に実施します。
 
@@ -107,7 +101,7 @@ LE02で`migration_locks.ps1 -Action Remove`を再実行した後に、`precheck.
 
 #### L02：ロックを外した状態で複製する
 
-`step1_copy.ps1` → `step2_verify.ps1`を実行する。Sub1をLog Analytics、Sub2をStorageへ送る。
+`step1_copy.ps1` → `step2_verify.ps1`を実行する。
 
 証跡：L02
 
@@ -258,11 +252,10 @@ L05のRestoreを実行し、1件目のロックが戻った後にCtrl+Cで止め
 
 ### 準備
 
-- `targets.csv`のSub1の行を、新しい名前（`rg-lm-<run>-own-a`、`lm<run>jpeowna`、`log-<run>-own-a`）に変えます。Sub2の行はそのままにし、ロック解除のテストで作った保存先をUE02で使います。
-- UE02のため、Azure portalで、Sub2のLog Analytics（`log-<run>-lk-b`）の保持期間を30日に変えます。
+- UE02のため、Azure portalで、ロック解除のテストで作ったSub2のLog Analytics（`targets.csv`のWorkspaceName）の保持期間を30日に変えます。
 - U04のため、Azure portalで、Sub1のテスト用Log Analyticsの1つに診断設定`custom-test`を作り、もう1つのLog Analyticsへ送ります。Hub宛てではないため、削除されないことを確かめます。
 
-利用者削除のテストだけを行う場合は、[ロックを付ける](#ロックを付ける)の`lk-nsg`以外を付け、UE02を対象なしにします。
+利用者削除のテストだけを行う場合は、[ロックを付ける](#ロックを付ける)の`lk-nsg`以外を付けます。`targets.csv`の保存先がまだない場合は、UE02を対象なしにします。
 
 ### 正常系テスト
 
@@ -277,7 +270,7 @@ L05のRestoreを実行し、1件目のロックが戻った後にCtrl+Cで止め
 |Prepareの結果CSV|`migration/generated/prepare_owner_prepare_<環境>.csv`のResult列がすべてOK|未実施|
 |適用除外|指定の適用除外3件が両Subにあり、期限なし|未実施|
 |Automationの除外一覧|変数の配列の末尾に、Sub1・Sub2のIDがある。作業前からあった要素と並び順が残る|未実施|
-|保存先|Sub1は[保存先の表](INTEGRATION_TEST_CASES.md#destination-details)がすべてOK（Sub2はUE02）。recordsは`migration/records/<環境>/prepare/`|未実施|
+|保存先|CSVのResourceGroup内に、WorkspaceNameのLog AnalyticsとEvent・Syslogテーブル、旧設定のある地域ごとのストレージがある。新しく作った保存先は[保存先の表](INTEGRATION_TEST_CASES.md#destination-details)がすべてOK。recordsは`migration/records/<環境>/prepare/`|未実施|
 |新DCR|旧DCRの関連付けがあるSubだけ、CSVのWorkspaceNameの先頭`log`を`dcr`に変えた名前のDCRが、CSVのResourceGroup内にある|未実施|
 |新しい設定を作らない|対象リソース・Log Analytics・新DCRにsetByAzurePlatformTeamがなく、VM・VMSSに新DCRの紐づけがない|未実施|
 |旧設定とロック|旧診断設定・旧DCRの紐づけと、ロック4件が作業前のまま|未実施|
@@ -363,15 +356,15 @@ U01の前に、利用者役のCloud ShellでRemove → Deleteを実行する。
 
 #### UE02：作成する名前の保存先がすでにある場合
 
-Sub2の保存先（ロック解除のテストで作ったもの）を、U01で確認する。
+ロック解除のテストで作った保存先を、U01で確認する。
 
 証跡：UE02
 
 |確認項目|合格条件|判定|
 |---|---|---|
-|Prepareの結果CSV|Sub2のLog Analytics・ストレージが「作業前からあるため、設定を変えない」でOK|未実施|
-|Log Analyticsの設定|保持期間が30日のまま。ほかの設定も作業前のまま|未実施|
-|Event・Syslogテーブル|設定が作業前のまま|未実施|
+|Prepareの結果CSV|両SubのLog Analytics・ストレージが「作業前からあるため、設定を変えない」でOK|未実施|
+|Sub2のLog Analytics|保持期間が30日のまま。ほかの設定も作業前のまま|未実施|
+|Event・Syslogテーブルとストレージ|設定が作業前のまま|未実施|
 
 #### UE03：ロックを外す前に削除した場合
 
@@ -424,4 +417,3 @@ U04の後に、Azure portalで`lk-web`を同じ名前・別のメモで作り、
 1. 付けたロック（`lk-rg`・`lk-kv`・`lk-disk`・`lk-web`）と、診断設定`custom-test`を削除する。
 2. 利用者削除のテストで作った適用除外3件を削除し、Automation変数`ExcludedSubscriptionIds`を、総合テストの手順1で保存した値に戻す。
 3. [総合テストの片付け](INTEGRATION_TEST.md#6-片付ける)と同じ手順で、`targets.csv`の保存先とテスト用リソースを片付ける。
-4. 本番の作業と混ざらないよう、`migration/targets.csv`、`migration/records/`、`migration/generated/`からテストの分を消す。
