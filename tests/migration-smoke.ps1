@@ -1064,19 +1064,14 @@ Write-Output 'TEST_SCRIPT_CONTINUED'
             $subscription = $global:ProceduralFixture.Subscriptions[0]
             $parent = "/subscriptions/$subscription/resourceGroups/rg-source/providers/Microsoft.Storage/storageAccounts/sourceaccount"
             $global:ProceduralFixture.Inventory += [pscustomobject]@{ id = $parent; type = 'Microsoft.Storage/storageAccounts'; kind = $kind; location = 'japaneast' }
+            # 種類に関係なく、4つの子スコープすべてに旧設定を置く。
             $services = @('blobServices', 'fileServices', 'queueServices', 'tableServices')
-            if ($kind -in @('BlobStorage', 'BlockBlobStorage')) {
-                $services = @('blobServices')
-            }
-            if ($kind -eq 'FileStorage') {
-                $services = @('fileServices')
-            }
             foreach ($service in $services) {
                 Add-FixtureDiagnostic "$parent/$service/default"
             }
             Invoke-ReplayStep copy
             $record = @(Get-FixtureRecords | Where-Object { $_.Target.SubscriptionId -eq $subscription })[0]
-            Assert-Replay (@($record.OldSettings | Where-Object { $_.Id -like "$parent/*" }).Count -eq $services.Count) 'kindに合う子スコープを保存'
+            Assert-Replay (@($record.OldSettings | Where-Object { $_.Id -like "$parent/*" }).Count -eq $services.Count) '種類に関係なく4つの子スコープを保存'
             Assert-Replay (@($record.NewSettings | Where-Object { $_.Kind -eq 'Diagnostic' -and $_.Id -like "$parent/*" }).Count -eq $services.Count) '子スコープにも新診断を追加'
         }
     }

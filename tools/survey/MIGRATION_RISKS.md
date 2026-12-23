@@ -1,6 +1,6 @@
 # 移行スクリプトが扱えない旧診断設定を調べる
 
-[inspect_migration_risks.ps1](inspect_migration_risks.ps1)は、各環境の管理グループ配下の全サブスクリプションに、移行スクリプトが取りこぼす・止まる・ほかの送信まで止める旧診断設定がないか調べます。AzureへはGETだけを送り、リソースや設定は変更しません。
+[inspect_migration_risks.ps1](inspect_migration_risks.ps1)は、各環境の管理グループ配下の全サブスクリプションに、移行スクリプトが止まる・ほかの送信まで止める旧診断設定がないか調べます。AzureへはGETだけを送り、リソースや設定は変更しません。
 
 ## 実行する
 
@@ -21,7 +21,6 @@ pwsh.exe -NoProfile -File .\tools\survey\inspect_migration_risks.ps1
 
 |Check|該当する旧診断設定|移行への影響|
 |---|---|---|
-|取りこぼし|FileStorageのBlob・Queue・Table、BlockBlobStorage・BlobStorageのFile・Queue・Tableにある|移行スクリプトと利用者向けの削除ツールが調べないため、移行も削除もされずに残る|
 |保存先を作れない地域|Defender for Storageの設定を扱えない地域のリソースにある|CSVにストレージ名があると、step1が、その地域のストレージを作ったあとで止まる|
 |保持期間|ログまたはメトリックの保持期間が有効で、1日以上|step1で新しい診断設定を作成できない|
 |ほかの送信先|ストレージ・Event Hub・Service Bus・パートナーへも送っている|step3で旧診断設定を削除すると、その送信も止まる|

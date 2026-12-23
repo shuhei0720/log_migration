@@ -721,21 +721,8 @@ function Get-MigrationPlan {
         foreach ($resource in $page.value) {
             $resourceLocations[$resource.id] = $resource.location
             if ($resource.type -eq 'Microsoft.Storage/storageAccounts') {
-                # アカウントの種類に合わせ、存在するBlob・File・Queue・Tableサービスだけを加える。
-                $services = switch ($resource.kind) {
-                    'BlobStorage' {
-                        'blobServices'
-                    }
-                    'BlockBlobStorage' {
-                        'blobServices'
-                    }
-                    'FileStorage' {
-                        'fileServices'
-                    }
-                    default {
-                        @('blobServices', 'fileServices', 'queueServices', 'tableServices')
-                    }
-                }
+                # アカウントの種類に関係なく、Blob・File・Queue・Tableサービスを加える。
+                $services = @('blobServices', 'fileServices', 'queueServices', 'tableServices')
                 foreach ($service in $services) {
                     $resourceLocations["$($resource.id)/$service/default"] = $resource.location
                 }

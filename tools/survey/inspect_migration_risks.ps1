@@ -1,13 +1,13 @@
 #Requires -Version 7.0
 # 環境ごとのcommon_<環境名>.ps1をすべて読み込み、各環境の管理グループ配下の全サブスクリプションに、
-# 移行スクリプトが取りこぼす・止まる・ほかの送信まで止める旧診断設定がないか調べる。
+# 移行スクリプトが止まる・ほかの送信まで止める旧診断設定がないか調べる。
 param(
     [string]$CommonDirectory = (Join-Path $PSScriptRoot '../../migration'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../migration/generated')
 )
 
 # ---
-# 準備：調べる送信先の種類と、移行スクリプトが調べるストレージの子サービスを決める。
+# 準備：調べる送信先の種類を決める。
 # AzureへはGETだけを送り、設定は変更しない。
 # ---
 $ErrorActionPreference = 'Stop'
@@ -16,13 +16,6 @@ $otherDestinations = [ordered]@{
     eventHubAuthorizationRuleId = 'Event Hub'
     serviceBusRuleId = 'Service Bus'
     marketplacePartnerId = 'パートナー'
-}
-# 移行スクリプトは、ストレージアカウントの種類ごとに下の子サービスだけを調べる。ここにない種類は4つとも調べる。
-$allServices = @('blobServices', 'fileServices', 'queueServices', 'tableServices')
-$coveredServices = @{
-    BlobStorage = @('blobServices')
-    BlockBlobStorage = @('blobServices')
-    FileStorage = @('fileServices')
 }
 $commonFiles = @(Get-ChildItem $CommonDirectory -File -Filter 'common_*.ps1' -ErrorAction SilentlyContinue | Sort-Object Name)
 if (-not $commonFiles.Count) {
@@ -84,22 +77,18 @@ foreach ($commonFile in $commonFiles) {
         $found = @()
         try {
             # ---
-            # 2. 診断設定を調べるリソースのIDと地域を集める。
-            # ストレージの子サービスは4つとも加え、移行スクリプトが調べるもの（Covered）と調べないものを分ける。
+            # 2. 診断設定を調べるリソースのIDと地域を、移行スクリプトと同じ範囲で集める。
+            # 通常の一覧に出ないストレージの子サービスとRedis Enterpriseの子データベースも加える。
             # ---
             $resources = @()
             $resourcePage = "https://management.azure.com/subscriptions/$subscriptionId/resources?api-version=2021-04-01"
             while ($resourcePage) {
                 $page = Invoke-ArmRequest -ResourceId $resourcePage
                 foreach ($resource in $page.value) {
-                    $resources += @{ Id = $resource.id; Location = $resource.location; Covered = $true }
+                    $resources += @{ Id = $resource.id; Location = $resource.location }
                     if ($resource.type -eq 'Microsoft.Storage/storageAccounts') {
-                        foreach ($service in $allServices) {
-                            $resources += @{
-                                Id = "$($resource.id)/$service/default"
-                                Location = $resource.location
-                                Covered = $service -in ($coveredServices[[string]$resource.kind] ?? $allServices)
-                            }
+                        foreach ($service in @('blobServices', 'fileServices', 'queueServices', 'tableServices')) {
+                            $resources += @{ Id = "$($resource.id)/$service/default"; Location = $resource.location }
                         }
                     }
                     if ($resource.type -eq 'Microsoft.Cache/redisEnterprise') {
@@ -107,7 +96,7 @@ foreach ($commonFile in $commonFiles) {
                         while ($databasePage) {
                             $databases = Invoke-ArmRequest -ResourceId $databasePage
                             foreach ($database in $databases.value) {
-                                $resources += @{ Id = $database.id; Location = $resource.location; Covered = $true }
+                                $resources += @{ Id = $database.id; Location = $resource.location }
                             }
                             $databasePage = $databases.nextLink
                         }
@@ -142,8 +131,7 @@ foreach ($commonFile in $commonFiles) {
             } -ThrottleLimit $parallelLimit)
 
             # ---
-            # 4. 旧設定ごとに、取りこぼし・保持期間・ほかの送信先を調べる。
-            # 取りこぼす旧設定は移行スクリプトが触らないため、保持期間とほかの送信先は調べない。
+            # 4. 旧設定ごとに、保持期間とほかの送信先を調べる。
             # ---
             $sourceResources = @()
             foreach ($listed in @($listedSettings | Sort-Object { $_.Resource.Id })) {
@@ -151,15 +139,6 @@ foreach ($commonFile in $commonFiles) {
                     $found += @{ Check = '調査失敗'; ResourceId = $listed.Resource.Id; SettingName = ''; Detail = $listed.Error }
                 }
                 foreach ($source in $listed.Sources) {
-                    if (-not $listed.Resource.Covered) {
-                        $found += @{
-                            Check = '取りこぼし'
-                            ResourceId = $listed.Resource.Id
-                            SettingName = $source.name
-                            Detail = '移行スクリプトが調べない子サービスにあるため、移行も削除もされない'
-                        }
-                        continue
-                    }
                     # 有効な保持期間（1日以上）を持つ診断設定は、Azureが新規作成を拒否するため、複製できない。
                     $days = @(@($source.properties.logs) + @($source.properties.metrics) |
                         Where-Object { $_.retentionPolicy.enabled -and $_.retentionPolicy.days -gt 0 } |
@@ -183,7 +162,7 @@ foreach ($commonFile in $commonFiles) {
                         }
                     }
                 }
-                if ($listed.Sources.Count -and $listed.Resource.Covered) {
+                if ($listed.Sources.Count) {
                     $sourceResources += $listed.Resource
                 }
             }

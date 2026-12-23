@@ -264,24 +264,20 @@ function Invoke-RiskTool {
 
 try {
     # ---
-    # 1. 該当あり：3つの環境を順に調べ、取りこぼし・保持期間・ほかの送信先・保存先を作れない地域・読めないリソースを見つける。
+    # 1. 該当あり：3つの環境を順に調べ、保持期間・ほかの送信先・保存先を作れない地域・読めないリソースを見つける。
     # ---
     $run = Invoke-RiskTool $fixture
     Assert-RiskTest ($run.ExitCode -eq 0) "終了コードが0でない: $($run.Text)"
     Assert-RiskTest (($run.Files -join ',') -eq 'migration_risks_dev.csv,migration_risks_prod.csv,migration_risks_stg.csv') "環境ごとのCSVがない: $($run.Files -join ',')"
-    $missed = @($run.dev | Where-Object Check -eq '取りこぼし')
-    Assert-RiskTest ($missed.Count -eq 2) "取りこぼしが2件でない: $($missed.Count)"
-    Assert-RiskTest ("$($id.st1)/blobServices/default" -in $missed.ResourceId) 'FileStorageのBlobの旧設定を見つけていない'
-    Assert-RiskTest ("$($id.st2)/fileServices/default" -in $missed.ResourceId) 'BlockBlobStorageのFileの旧設定を見つけていない'
-    Assert-RiskTest (@($run.dev | Where-Object { $_.ResourceId -like "$($id.st3)/*" }).Count -eq 0) 'StorageV2の子サービスを該当にしている'
+    Assert-RiskTest (@($run.dev | Where-Object { $_.ResourceId -like "$($id.st1)/*" -or $_.ResourceId -like "$($id.st3)/*" }).Count -eq 0) '該当しない子サービスの旧設定を結果に入れている'
     $kept = @($run.dev | Where-Object Check -eq '保持期間')
     Assert-RiskTest ($kept.Count -eq 1 -and $kept[0].SettingName -eq 'old-kept') "保持期間が有効な旧設定だけを見つけていない: $($kept.SettingName -join ',')"
     Assert-RiskTest ($kept[0].Detail -like '*30・90日*') "保持期間の日数がない: $($kept[0].Detail)"
     $others = @($run.dev | Where-Object Check -eq 'ほかの送信先')
-    Assert-RiskTest ($others.Count -eq 2) "ほかの送信先が2件でない: $($others.Count)"
+    Assert-RiskTest ($others.Count -eq 3) "ほかの送信先が3件でない: $($others.Count)"
     Assert-RiskTest (@($others | Where-Object { $_.SettingName -eq 'old 複数' -and $_.Detail -like 'ストレージ・Event Hubへも*' }).Count -eq 1) '複数の送信先の種類がない'
     Assert-RiskTest (@($others | Where-Object { $_.ResourceId -eq $id.db -and $_.Detail -like 'パートナーへも*' }).Count -eq 1) 'Redis Enterpriseの子データベースを調べていない'
-    Assert-RiskTest (@($others | Where-Object SettingName -eq 'old-file').Count -eq 0) '取りこぼす旧設定のほかの送信先を数えている'
+    Assert-RiskTest (@($others | Where-Object { $_.SettingName -eq 'old-file' -and $_.ResourceId -eq "$($id.st2)/fileServices/default" }).Count -eq 1) 'BlockBlobStorageのFileの旧設定を調べていない'
     $regions = @($run.dev | Where-Object Check -eq '保存先を作れない地域')
     Assert-RiskTest ($regions.Count -eq 1 -and $regions[0].ResourceId -eq $id.far -and $regions[0].Detail -like 'austriaeast*') "扱えない地域のリソースだけを見つけていない: $($regions.ResourceId -join ',')"
     $unread = @($run.dev | Where-Object Check -eq '調査失敗')
@@ -291,8 +287,8 @@ try {
     Assert-RiskTest (@($run.dev | Where-Object SubscriptionName -ne '検証サブ A').Count -eq 0) '管理グループから読んだ名前をSubscriptionNameに入れていない'
     Assert-RiskTest ($run.Text -match "dev: 管理グループ $($groups.dev) 配下の 2 サブスクリプション") "対象の数が違う: $($run.Text)"
     Assert-RiskTest ($run.Text -match '状態がEnabledでない 1 サブスクリプションは調べません') '無効なサブスクリプションを表示していない'
-    Assert-RiskTest ($run.Text -match "検証サブ A \($subA\): .*取りこぼし 2件" -and $run.Text -match "sub-b \($subB\): 該当なし") "画面の件数が違う: $($run.Text)"
-    Assert-RiskTest ($run.Text -match 'devの合計: .*取りこぼし 2件' -and $run.Text -match 'prodの合計: 該当なし') "合計が違う: $($run.Text)"
+    Assert-RiskTest ($run.Text -match "検証サブ A \($subA\): .*ほかの送信先 3件" -and $run.Text -match "sub-b \($subB\): 該当なし") "画面の件数が違う: $($run.Text)"
+    Assert-RiskTest ($run.Text -match 'devの合計: .*ほかの送信先 3件' -and $run.Text -match 'prodの合計: 該当なし') "合計が違う: $($run.Text)"
     # 検証環境は、検証環境の移行元宛てだけを旧設定として調べる。
     Assert-RiskTest ($run.stg.Count -eq 2 -and @($run.stg | Where-Object SubscriptionId -ne $subC).Count -eq 0) "検証環境の行が2件でない: $($run.stg.Count)"
     Assert-RiskTest (@($run.stg | Where-Object { $_.Check -eq 'ほかの送信先' -and $_.ResourceId -eq $id.c1 -and $_.SettingName -eq 'old-stg' -and $_.Detail -like 'Service Busへも*' }).Count -eq 1) '検証環境の旧設定のほかの送信先を見つけていない'
@@ -312,7 +308,7 @@ try {
     $run = Invoke-RiskTool $broken
     Assert-RiskTest ($run.ExitCode -ne 0 -and $run.Text -match '調べられなかった環境またはサブスクリプションがあります') "エラーにしていない: $($run.Text)"
     Assert-RiskTest (@($run.dev | Where-Object { $_.SubscriptionId -eq $subB -and $_.Check -eq '調査失敗' -and -not $_.ResourceId }).Count -eq 1) '失敗したサブスクリプションを結果に残していない'
-    Assert-RiskTest (@($run.dev | Where-Object { $_.SubscriptionId -eq $subA -and $_.Check -eq '取りこぼし' }).Count -eq 2) '次のサブスクリプションを調べていない'
+    Assert-RiskTest (@($run.dev | Where-Object { $_.SubscriptionId -eq $subA -and $_.Check -eq 'ほかの送信先' }).Count -eq 3) '次のサブスクリプションを調べていない'
     Assert-RiskTest ($run.stg.Count -eq 2) '次の環境を調べていない'
 
     # ---
@@ -325,7 +321,7 @@ try {
     $run = Invoke-RiskTool $broken
     Assert-RiskTest ($run.ExitCode -ne 0 -and $run.Text -match 'prod: 調べられません') "エラーにしていない: $($run.Text)"
     Assert-RiskTest ($run.prod.Count -eq 1 -and $run.prod[0].Check -eq '調査失敗' -and -not $run.prod[0].SubscriptionId) '失敗した環境を結果に残していない'
-    Assert-RiskTest (@($run.dev | Where-Object Check -eq '取りこぼし').Count -eq 2 -and $run.stg.Count -eq 2) '残りの環境を調べていない'
+    Assert-RiskTest (@($run.dev | Where-Object Check -eq 'ほかの送信先').Count -eq 3 -and $run.stg.Count -eq 2) '残りの環境を調べていない'
     Assert-RiskTest (@($run.Requests | Where-Object { $_ -match $subE }).Count -eq 0) '失敗した環境のサブスクリプションを調べている'
 
     # ---
@@ -337,7 +333,7 @@ try {
     $run = Invoke-RiskTool $noRegions
     Assert-RiskTest ($run.ExitCode -ne 0) 'エラーにしていない'
     Assert-RiskTest (@($run.dev | Where-Object { $_.Check -eq '調査失敗' -and $_.Detail -like '*地域を取得できません*' }).Count -eq 1) '地域を読めないことを結果に残していない'
-    Assert-RiskTest (@($run.dev | Where-Object Check -eq '取りこぼし').Count -eq 2) '地域以外の該当を結果に残していない'
+    Assert-RiskTest (@($run.dev | Where-Object Check -eq 'ほかの送信先').Count -eq 3) '地域以外の該当を結果に残していない'
 
     # ---
     # 5. フォルダの指定：指定したフォルダのcommon_<環境名>.ps1だけを読む。

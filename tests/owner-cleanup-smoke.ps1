@@ -170,7 +170,7 @@ $id = @{
 }
 $diag = '/providers/Microsoft.Insights/diagnosticSettings'
 $assoc = '/providers/Microsoft.Insights/dataCollectionRuleAssociations'
-# 旧設定：nsg1の診断設定（名前に空白と日本語）、ストレージのBlobの診断設定、VMの旧DCR2本への関連付け。
+# 旧設定：nsg1の診断設定（名前に空白と日本語）、ストレージ（FileStorage）のBlobの診断設定、VMの旧DCR2本への関連付け。
 # 旧設定ではないもの：nsg1の別の送信先の診断設定、nsg2の診断設定（別の送信先）、VMの別のDCRへの関連付け。
 $old = @{
     Nsg1 = "$($id.nsg1)$diag/旧 診断"
@@ -227,7 +227,7 @@ function Reset-OwnerFixture {
             @{ id = $id.nsg1; type = 'Microsoft.Network/networkSecurityGroups' }
             @{ id = $id.nsg2; type = 'Microsoft.Network/networkSecurityGroups' }
             @{ id = $id.vm; type = 'Microsoft.Compute/virtualMachines' }
-            @{ id = $id.storage; type = 'Microsoft.Storage/storageAccounts'; kind = 'StorageV2' }
+            @{ id = $id.storage; type = 'Microsoft.Storage/storageAccounts'; kind = 'FileStorage' }
             @{ id = $id.nsgB; type = 'Microsoft.Network/networkSecurityGroups' }
             @{ id = $id.nsgC; type = 'Microsoft.Network/networkSecurityGroups' }
         )
