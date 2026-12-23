@@ -90,7 +90,7 @@ foreach ($target in $targets) {
         # 取りこぼす旧設定は移行スクリプトが触らないため、保持期間とほかの送信先は調べない。
         # ---
         $sourceResources = @()
-        foreach ($listed in $listedSettings) {
+        foreach ($listed in @($listedSettings | Sort-Object { $_.Resource.Id })) {
             if ($listed.Error) {
                 $found += @{ Check = '調査失敗'; ResourceId = $listed.Resource.Id; SettingName = ''; Detail = $listed.Error }
             }
