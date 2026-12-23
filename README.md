@@ -34,7 +34,7 @@ tests/              Azureに接続しない自動テスト
 |[環境別CSVの作成](tools/targets/README.md)|管理グループとalert用リソースグループから、移行先の名前を作る|
 |[既存利用者への作業日程の通知](tools/targets/NOTICE_SCHEDULE.md)|作業日時ごとの対象と、作成するストレージアカウント・Log Analyticsの名前を通知する|
 |[独自の診断設定の調査](tools/survey/CUSTOM_DIAGNOSTICS.md)|1つのサブスクリプションで、移行対象のリソースにある独自の診断設定の割合と送り先の種類を調べる|
-|[移行スクリプトが扱えない旧診断設定の調査](tools/survey/MIGRATION_RISKS.md)|CSVの各サブスクリプションで、移行スクリプトが取りこぼす・止まる・ほかの送信まで止める旧診断設定を調べる|
+|[移行スクリプトが扱えない旧診断設定の調査](tools/survey/MIGRATION_RISKS.md)|各環境の管理グループ配下の全サブスクリプションで、移行スクリプトが取りこぼす・止まる・ほかの送信まで止める旧診断設定を調べる|
 |[実行時間の見積り](tools/survey/ESTIMATE.md)|管理グループ配下の件数を、App ServiceのWebアプリのあり・なしに分けて読み取り、移行スクリプトの実行時間を見積もる|
 |[実行時間の見積り結果](tools/survey/ESTIMATE_RESULT.md)|dev・stg・prodをWebアプリのあり・なしに分けて求めた移行スクリプトの実行時間|
 |[診断設定の変更とApp Serviceの再起動](migration/docs/APP_SERVICE_RESTART.md)|診断設定の追加・削除でApp Serviceが再起動するか、移行作業への影響|
