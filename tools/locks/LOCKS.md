@@ -1,11 +1,11 @@
 # 移行の作業を止めるロックと拒否割り当てを調べる
 
-次の2つのツールは、`migration/targets.csv`のサブスクリプションで、移行の作業を止めるものを調べます。AzureへはGETだけを送り、リソースや設定は変更しません。
+[inspect_locks_deny.ps1](inspect_locks_deny.ps1)は、`migration/targets.csv`のサブスクリプションで、移行の作業を止めるものを調べます。AzureへはGETだけを送り、リソースや設定は変更しません。
 
-|ツール|調べるもの|
+|調べるもの|内容|
 |---|---|
-|[inspect_locks.ps1](inspect_locks.ps1)|ロックの種類、実行者が外せるか、自動で付け直される手がかり|
-|[inspect_deny_assignments.ps1](inspect_deny_assignments.ps1)|移行の操作を実行者に拒否する拒否割り当て|
+|ロック|ロックの種類、実行者が外せるか、自動で付け直される手がかり|
+|拒否割り当て|移行の操作を実行者に拒否する拒否割り当て|
 
 ## 実行する
 
@@ -13,13 +13,12 @@
 
 ```powershell
 az login
-pwsh.exe -NoProfile -File .\tools\locks\inspect_locks.ps1
-pwsh.exe -NoProfile -File .\tools\locks\inspect_deny_assignments.ps1
+pwsh.exe -NoProfile -File .\tools\locks\inspect_locks_deny.ps1
 ```
 
 旧設定（旧ワークスペース宛ての診断設定と旧DCRの関連付け）は、step2・step3と同じ方法で集めます。調べる対象は、旧設定、保存先のリソースグループ、新しいLog Analytics、適用除外です。ハブのサブスクリプションにあるAutomationの除外一覧の変数は調べません。
 
-調べられなかったサブスクリプションは警告し、残りのサブスクリプションを調べ続けます。その分は件数に含めません。
+調べられなかったサブスクリプションは警告し、残りのサブスクリプションを調べ続けます。その分は、ロックも拒否割り当ても件数とCSVに含めません。
 
 ## ロック
 

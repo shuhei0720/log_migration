@@ -2,7 +2,7 @@
 param([string]$Repository = (Split-Path $PSScriptRoot -Parent))
 $ErrorActionPreference = 'Stop'
 $checks = 0
-$scenarioCount = 4
+$scenarioCount = 5
 $scenario = 'ロック'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('inspect-locks-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item $scratch -ItemType Directory
@@ -24,7 +24,7 @@ function Assert-InspectTest {
 # 並列処理の各実行空間でも同じ応答を返すよう、応答はファイルから読み、要求は1件ずつファイルに残す。
 $root = Join-Path $scratch 'repo'
 $null = New-Item (Join-Path $root 'migration'), (Join-Path $root 'tools/locks') -ItemType Directory
-Copy-Item (Join-Path $Repository 'tools/locks/inspect_locks.ps1'), (Join-Path $Repository 'tools/locks/inspect_deny_assignments.ps1') (Join-Path $root 'tools/locks')
+Copy-Item (Join-Path $Repository 'tools/locks/inspect_locks_deny.ps1') (Join-Path $root 'tools/locks')
 $common = (Get-Content (Join-Path $Repository 'migration/common.ps1') -Raw) -replace "(?m)^\`$targetWorkspaceId = '[^']*'", "`$targetWorkspaceId = '$law'"
 $mocks = @'
 
@@ -242,14 +242,15 @@ try {
     # ロック：旧設定かその親、保存先のリソースグループに付いたロックだけを選び、外せるかと付け直しの手がかりを出す。
     # ---
     Save-Fixture
-    & (Join-Path $root 'tools/locks/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks.log')
-    $log = Get-Content (Join-Path $scratch 'locks.log') -Raw
+    $lockPages = $fixture.locks[$subA]
+    & (Join-Path $root 'tools/locks/inspect_locks_deny.ps1') -OutputDirectory $output *> (Join-Path $scratch 'run.log')
+    $log = Get-Content (Join-Path $scratch 'run.log') -Raw
     $csvPath = Join-Path $output 'locks_dev.csv'
     $rows = @(Import-Csv $csvPath)
     $byName = @{}
     foreach ($row in $rows) { $byName[$row.LockId.Split('/')[-1]] = $row }
     Assert-InspectTest ((@($byName.Keys | Sort-Object) -join ',') -eq 'AzureBackupProtectionLock,lock-app,lock-destination,lock-nsg1,lock-nsg3,lock-sub') "移行に影響するロックの選び方が違います: $(@($byName.Keys) -join ',')"
-    Assert-InspectTest ($log -match "${subA}: 移行に影響するロック 6件" -and $log -match '移行に影響するロック: 6件') '件数の表示が違います。'
+    Assert-InspectTest ($log -match "${subA}: 移行に影響するロック 6件 / 移行の操作を拒否する割り当て 4件" -and $log -match '移行に影響するロック: 6件') '件数の表示が違います。'
     Assert-InspectTest ($byName['lock-app'].OldSettingCount -eq '3' -and $byName['lock-app'].Blocks -eq 'step3の旧設定の削除・切り戻しの新設定の削除' -and $byName['lock-app'].ScopeType -eq 'リソースグループ') 'リソースグループの削除ロックの影響が違います。nsg1・st1・vm1の旧設定3件です。'
     Assert-InspectTest ($byName['lock-nsg3'].Blocks -eq 'step1・step3・切り戻しのすべての変更' -and $byName['lock-nsg3'].ScopeType -eq 'リソース') '読み取り専用ロックの影響が違います。'
     Assert-InspectTest ($byName['lock-destination'].OldSettingCount -eq '0' -and $byName['lock-destination'].Blocks -eq '切り戻しの新設定の削除') '保存先のロックの影響が違います。'
@@ -271,20 +272,18 @@ try {
     Assert-InspectTest (@($requests | Where-Object { $_ -notmatch '^Get ' }).Count -eq 0) 'GET以外の要求があります。'
     Assert-InspectTest (@($requests | Where-Object { $_ -match '/permissions\?' }).Count -eq 6) 'ロックの場所ごとに権限を1回だけ調べていません。'
     Assert-InspectTest (@($requests | Where-Object { $_ -match 'dine-lock\?' }).Count -eq 1 -and @($requests | Where-Object { $_ -match '/policy(Set)?Definitions/' }).Count -eq 3) 'ポリシーの定義を読み直しているか、適用しない割り当ての定義を読んでいます。'
+    Assert-InspectTest (@($requests | Where-Object { $_ -match "$subA/resources\?" }).Count -eq 1 -and @($requests | Where-Object { $_ -match "$subA/providers/Microsoft\.Authorization/locks\?" }).Count -eq 2) '旧設定とロック一覧を、ロックと拒否割り当てで別々に読んでいます。'
 
     # ---
     # 拒否割り当て：移行の操作を、実行者に対して拒否するものだけを選ぶ。
     # ---
     $scenario = '拒否割り当て'
-    Save-Fixture
-    & (Join-Path $root 'tools/locks/inspect_deny_assignments.ps1') -OutputDirectory $output *> (Join-Path $scratch 'deny.log')
-    $log = Get-Content (Join-Path $scratch 'deny.log') -Raw
     $csvPath = Join-Path $output 'deny_assignments_dev.csv'
     $rows = @(Import-Csv $csvPath)
     $byId = @{}
     foreach ($row in $rows) { $byId[$row.DenyAssignmentId] = $row }
     Assert-InspectTest ((@($byId.Keys | Sort-Object) -join ',') -eq 'deny-app,deny-destination,deny-lock,deny-mg') "拒否割り当ての選び方が違います: $(@($byId.Keys) -join ',')"
-    Assert-InspectTest ($log -match "${subA}: 移行の操作を拒否する割り当て 4件" -and $log -match 'うち拒否: 2件' -and $log -match 'うち要確認（グループ）: 2件') '件数の表示が違います。'
+    Assert-InspectTest ($log -match '移行の操作を拒否する割り当て: 4件' -and $log -match 'うち拒否: 2件' -and $log -match 'うち要確認（グループ）: 2件') '件数の表示が違います。'
     $appActions = @($byId['deny-app'].DeniedActions -split ', ' | Sort-Object)
     $expected = @('Microsoft.Authorization/locks/delete', 'Microsoft.Authorization/locks/write', 'Microsoft.Insights/dataCollectionRuleAssociations/delete', 'Microsoft.Insights/dataCollectionRuleAssociations/write', 'Microsoft.Insights/diagnosticSettings/delete', 'Microsoft.Insights/diagnosticSettings/write') | Sort-Object
     Assert-InspectTest ($byId['deny-app'].Result -eq '拒否' -and ($appActions -join ',') -eq ($expected -join ',')) "全員への拒否で、旧設定とロックの操作を出していません: $($byId['deny-app'].DeniedActions)"
@@ -292,8 +291,7 @@ try {
     Assert-InspectTest ($byId['deny-mg'].Result -eq '要確認' -and $byId['deny-mg'].DeniedActions -eq 'Microsoft.Authorization/policyExemptions/write, Microsoft.Authorization/policyExemptions/delete') '管理グループの範囲、またはグループの対象者の判定が違います。'
     Assert-InspectTest ($byId['deny-destination'].Result -eq '要確認' -and $byId['deny-destination'].DeniedActions -notmatch 'Microsoft\.Storage' -and $byId['deny-destination'].DeniedActions -match 'resourceGroups/write') '除外するグループ、または除外する操作の判定が違います。'
     Assert-InspectTest ($byId['deny-lock'].Result -eq '拒否' -and $byId['deny-lock'].DeniedActions -eq 'Microsoft.Authorization/locks/delete' -and $byId['deny-lock'].Example -like "*$lockPath/*" -and $byId['deny-lock'].Example -notlike '*lock-destination') '旧設定に効くロックの削除の拒否を見落としています。'
-    Assert-InspectTest ($log -match "${subB}: 調べられませんでした") '調べられなかったサブスクリプションを警告していません。'
-    Assert-InspectTest (@(Get-Requests | Where-Object { $_ -notmatch '^Get ' }).Count -eq 0) 'GET以外の要求があります。'
+    Assert-InspectTest ((([IO.File]::ReadAllBytes($csvPath))[0..2] -join ',') -eq '239,187,191') 'CSVがUTF-8 BOM付きではありません。'
 
     # ---
     # 該当なし：ロックと拒否割り当てがなければ、見出しだけのCSVを作る。
@@ -302,8 +300,7 @@ try {
     $fixture.locks[$subA] = @(@(), @())
     $fixture.denyAssignments[$subA] = @(@(), @())
     Save-Fixture
-    & (Join-Path $root 'tools/locks/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks-empty.log')
-    & (Join-Path $root 'tools/locks/inspect_deny_assignments.ps1') -OutputDirectory $output *> (Join-Path $scratch 'deny-empty.log')
+    & (Join-Path $root 'tools/locks/inspect_locks_deny.ps1') -OutputDirectory $output *> (Join-Path $scratch 'empty.log')
     Assert-InspectTest ((Get-Content (Join-Path $output 'locks_dev.csv') -TotalCount 1) -ceq '"SubscriptionId","LockId","Level","ScopeType","Blocks","OldSettingCount","Example","CanRemove","Recreate","Notes","Owners"') 'ロックが0件のCSVが見出しだけになっていません。'
     Assert-InspectTest ((Get-Content (Join-Path $output 'deny_assignments_dev.csv') -TotalCount 1) -ceq '"SubscriptionId","Result","DenyAssignmentName","DenyAssignmentId","Scope","DeniedActions","Example","Description","IsSystemProtected"') '拒否割り当てが0件のCSVが見出しだけになっていません。'
     Assert-InspectTest (@(Import-Csv (Join-Path $output 'locks_dev.csv')).Count -eq 0 -and @(Import-Csv (Join-Path $output 'deny_assignments_dev.csv')).Count -eq 0) '0件のCSVに行があります。'
@@ -314,14 +311,29 @@ try {
     $scenario = '旧設定の取得失敗'
     $fixture.Settings[$id.nsg2] = 'Fail'
     $fixture.locks[$subB] = @(@(), @())
+    $fixture.denyAssignments[$subB] = @(@(), @())
     Save-Fixture
-    Remove-Item (Join-Path $output 'locks_dev.csv')
-    & (Join-Path $root 'tools/locks/inspect_locks.ps1') -OutputDirectory $output *> (Join-Path $scratch 'locks-fail.log')
-    $log = Get-Content (Join-Path $scratch 'locks-fail.log') -Raw
+    Remove-Item (Join-Path $output 'locks_dev.csv'), (Join-Path $output 'deny_assignments_dev.csv')
+    & (Join-Path $root 'tools/locks/inspect_locks_deny.ps1') -OutputDirectory $output *> (Join-Path $scratch 'fail.log')
+    $log = Get-Content (Join-Path $scratch 'fail.log') -Raw
     Assert-InspectTest ($log -match "${subA}: 調べられませんでした / 診断設定を調査できません") '旧設定を集められないサブスクリプションを警告していません。'
-    Assert-InspectTest ($log -match "${subB}: 移行に影響するロック 0件") 'ほかのサブスクリプションを調べ続けていません。'
-    Assert-InspectTest (@(Get-Requests | Where-Object { $_ -match "$subA/providers/Microsoft\.Authorization/locks" }).Count -eq 0) '旧設定を集められないのにロックを読んでいます。'
-    Assert-InspectTest (Test-Path (Join-Path $output 'locks_dev.csv')) '失敗があってもCSVを書き出していません。'
+    Assert-InspectTest ($log -match "${subB}: 移行に影響するロック 0件 / 移行の操作を拒否する割り当て 0件") 'ほかのサブスクリプションを調べ続けていません。'
+    Assert-InspectTest (@(Get-Requests | Where-Object { $_ -match "$subA/providers/Microsoft\.Authorization/(locks|denyAssignments)" }).Count -eq 0) '旧設定を集められないのにロック・拒否割り当てを読んでいます。'
+    Assert-InspectTest ((Test-Path (Join-Path $output 'locks_dev.csv')) -and (Test-Path (Join-Path $output 'deny_assignments_dev.csv'))) '失敗があってもCSVを書き出していません。'
+
+    # ---
+    # 拒否割り当てだけ読めない：そのサブスクリプションは、ロックの結果もCSVに入れずに警告する。
+    # ---
+    $scenario = '拒否割り当ての取得失敗'
+    $fixture.Settings.Remove($id.nsg2)
+    $fixture.locks[$subA] = $lockPages
+    $fixture.denyAssignments[$subA] = 'Fail'
+    Save-Fixture
+    & (Join-Path $root 'tools/locks/inspect_locks_deny.ps1') -OutputDirectory $output *> (Join-Path $scratch 'deny-fail.log')
+    $log = Get-Content (Join-Path $scratch 'deny-fail.log') -Raw
+    Assert-InspectTest ($log -match "${subA}: 調べられませんでした" -and $log -match '調べられなかったサブスクリプションが1件') '拒否割り当てを読めないサブスクリプションを警告していません。'
+    Assert-InspectTest ($log -match '移行に影響するロック: 0件' -and @(Import-Csv (Join-Path $output 'locks_dev.csv')).Count -eq 0) '調べ終えていないサブスクリプションのロックを、CSVに入れています。'
+    Assert-InspectTest (@(Get-Requests | Where-Object { $_ -notmatch '^Get ' }).Count -eq 0) 'GET以外の要求があります。'
     "PASS: $scenarioCount シナリオ、$checks 判定。Azureへの通信は0件。"
 }
 finally {
